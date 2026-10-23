@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-10-23
+
+### Fixed
+
+- Kitchen actuator YAML: native boolean convergence templates (no truthy `"false"` strings); manual fan speeds require exact physical match; `script.kitchen_ac_record_physical_command` logs every physical climate service.
+
+### Added
+
+- `kitchen-climate-yaml-templates.ts` and HA template parity tests for fan convergence and service-call decisions.
+
 ## [0.6.4] - 2026-10-23
 
 ### Fixed

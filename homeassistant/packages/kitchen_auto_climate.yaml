@@ -334,9 +334,16 @@ template:
           requested_fan: "{{ states('input_select.kitchen_fan_override') }}"
           automatic_stage: "{{ states('input_select.kitchen_auto_fan_stage') }}"
           fan_confirmed: >-
-            {{ states('climate.kitchen_ac') != 'off' and
-               (state_attr('climate.kitchen_ac', 'fan_mode') or '') | lower ==
-               states('input_select.kitchen_fan_override') | lower }}
+            {% set af = (state_attr('climate.kitchen_ac', 'fan_mode') or '') | lower %}
+            {% set sf = states('input_select.kitchen_fan_override') | lower %}
+            {{ states('climate.kitchen_ac') != 'off' and af == sf }}
+          fan_confirmation: >-
+            {% set af = (state_attr('climate.kitchen_ac', 'fan_mode') or '') | lower %}
+            {% set sf = states('input_select.kitchen_fan_override') | lower %}
+            {% if states('climate.kitchen_ac') == 'off' %}none
+            {% elif af == sf %}exact
+            {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}fallback
+            {% else %}unconfirmed{% endif %}
           deferred_action: "{{ states('input_select.kitchen_ac_deferred_action') }}"
           min_cycle_timer: "{{ states('timer.kitchen_ac_min_cycle_hold') }}"
 
@@ -492,6 +499,30 @@ script:
         target:
           entity_id: input_boolean.kitchen_climate_boost
 
+  kitchen_ac_record_physical_command:
+    alias: "Kitchen AC: Record physical command"
+    icon: mdi:counter
+    mode: queued
+    max: 20
+    fields:
+      cid:
+        selector:
+          text:
+      command:
+        selector:
+          text:
+    sequence:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.kitchen_ac_last_command
+        data:
+          value: "{{ (cid ~ ' ' ~ command)[:255] }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.kitchen_ac_command_count
+        data:
+          value: "{{ (states('input_number.kitchen_ac_command_count') | int(0) + 1) }}"
+
   kitchen_actuator_apply:
     alias: "Kitchen Auto Climate: Apply physical state (script)"
     mode: restart
@@ -558,24 +589,6 @@ script:
               {% endfor %}
             {% endfor %}
             {{ ns.v }}
-          fan_request_ok: >-
-            {% set af = (actual_fan or '') | lower %}
-            {% set df = (desired_fan or '') | lower %}
-            {% if desired_fan == '' %}true
-            {% elif af == df %}true
-            {% elif selected_fan == 'auto' and af in ['auto','high','medium','low'] %}true
-            {% elif selected_fan == 'high' and af in ['high','auto'] %}true
-            {% elif selected_fan == 'medium' and af in ['medium','auto'] %}true
-            {% elif selected_fan == 'low' and af in ['low','quiet'] %}true
-            {% elif selected_fan == 'quiet' and af in ['quiet','low'] %}true
-            {% else %}false{% endif %}
-          mode_matches: >-
-            {% if desired_mode == 'off' %}{{ actual_mode == 'off' }}
-            {% elif desired_mode in ['fan','fan_only'] %}{{ actual_mode | lower in ['fan','fan_only'] }}
-            {% else %}{{ actual_mode == desired_mode }}{% endif %}
-          physical_converged: >-
-            {{ mode_matches and fan_request_ok and
-               (desired_target == -999 or (actual_target - desired_target) | abs <= 0.1) }}
       - action: system_log.write
         data:
           level: debug
@@ -583,11 +596,32 @@ script:
             KITCHEN_CLIMATE_DEBUG session=16f286 component=actuator_script
             cid={{ run_intent }} desired_mode={{ desired_mode }}
             actual_mode={{ actual_mode }} desired_fan={{ desired_fan }}
-            actual_fan={{ actual_fan }} converged={{ physical_converged }}
+            actual_fan={{ actual_fan }}
             deferred={{ states('input_select.kitchen_ac_deferred_action') }}
       - if:
           - condition: template
-            value_template: "{{ physical_converged }}"
+            value_template: >-
+              {% set af = (actual_fan or '') | lower %}
+              {% set df = (desired_fan or '') | lower %}
+              {% set sf = selected_fan | lower %}
+              {% if desired_mode == 'off' %}
+                {% set mode_ok = actual_mode == 'off' %}
+              {% elif desired_mode in ['fan','fan_only'] %}
+                {% set mode_ok = actual_mode | lower in ['fan','fan_only'] %}
+              {% else %}
+                {% set mode_ok = actual_mode == desired_mode %}
+              {% endif %}
+              {% if desired_fan == '' %}
+                {% set fan_ok = true %}
+              {% elif af == df or af == sf %}
+                {% set fan_ok = true %}
+              {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}
+                {% set fan_ok = true %}
+              {% else %}
+                {% set fan_ok = false %}
+              {% endif %}
+              {% set temp_ok = desired_target == -999 or (actual_target - desired_target) | abs <= 0.1 %}
+              {{ mode_ok and fan_ok and temp_ok }}
         then:
           - action: system_log.write
             data:
@@ -687,6 +721,10 @@ script:
                       {{ actual_mode != desired_mode and
                          states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
                 then:
+                  - action: script.kitchen_ac_record_physical_command
+                    data:
+                      cid: "{{ run_intent }}"
+                      command: "climate.set_hvac_mode {{ desired_mode }}"
                   - action: climate.set_hvac_mode
                     target:
                       entity_id: climate.kitchen_ac
@@ -715,6 +753,10 @@ script:
                       {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and
                          desired_target != -999 and (actual_target - desired_target) | abs > 0.1 }}
                 then:
+                  - action: script.kitchen_ac_record_physical_command
+                    data:
+                      cid: "{{ run_intent }}"
+                      command: "climate.set_temperature {{ desired_target | float }}"
                   - action: climate.set_temperature
                     target:
                       entity_id: climate.kitchen_ac
@@ -727,35 +769,27 @@ script:
               - variables:
                   actual_fan: "{{ state_attr('climate.kitchen_ac', 'fan_mode') or '' }}"
                   selected_fan: "{{ states('input_select.kitchen_fan_override') }}"
-                  fan_request_ok: >-
-                    {% set af = (actual_fan or '') | lower %}
-                    {% set df = (desired_fan or '') | lower %}
-                    {% if desired_fan == '' %}true
-                    {% elif af == df %}true
-                    {% elif selected_fan == 'auto' and af in ['auto','high','medium','low'] %}true
-                    {% elif selected_fan == 'high' and af in ['high','auto'] %}true
-                    {% elif selected_fan == 'medium' and af in ['medium','auto'] %}true
-                    {% elif selected_fan == 'low' and af in ['low','quiet'] %}true
-                    {% elif selected_fan == 'quiet' and af in ['quiet','low'] %}true
-                    {% else %}false{% endif %}
               - if:
                   - condition: template
                     value_template: >-
-                      {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and
-                         desired_fan != '' and fan_request_ok == 'false' }}
+                      {% set af = (actual_fan or '') | lower %}
+                      {% set df = (desired_fan or '') | lower %}
+                      {% set sf = selected_fan | lower %}
+                      {% if desired_fan == '' %}
+                        {% set should_fan = false %}
+                      {% elif af == df or af == sf %}
+                        {% set should_fan = false %}
+                      {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}
+                        {% set should_fan = false %}
+                      {% else %}
+                        {% set should_fan = true %}
+                      {% endif %}
+                      {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and should_fan }}
                 then:
-                  - action: input_text.set_value
-                    target:
-                      entity_id: input_text.kitchen_ac_last_command
+                  - action: script.kitchen_ac_record_physical_command
                     data:
-                      value: >-
-                        cid={{ run_intent }} set_fan_mode {{ desired_fan }}
-                  - action: input_number.set_value
-                    target:
-                      entity_id: input_number.kitchen_ac_command_count
-                    data:
-                      value: >-
-                        {{ (states('input_number.kitchen_ac_command_count') | int(0) + 1) }}
+                      cid: "{{ run_intent }}"
+                      command: "climate.set_fan_mode {{ desired_fan }}"
                   - action: climate.set_fan_mode
                     target:
                       entity_id: climate.kitchen_ac
@@ -797,18 +831,10 @@ script:
                       {{ actual_mode | lower not in ['fan','fan_only'] and
                          states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
                 then:
-                  - action: input_text.set_value
-                    target:
-                      entity_id: input_text.kitchen_ac_last_command
+                  - action: script.kitchen_ac_record_physical_command
                     data:
-                      value: >-
-                        cid={{ run_intent }} set_hvac_mode {{ desired_mode }}
-                  - action: input_number.set_value
-                    target:
-                      entity_id: input_number.kitchen_ac_command_count
-                    data:
-                      value: >-
-                        {{ (states('input_number.kitchen_ac_command_count') | int(0) + 1) }}
+                      cid: "{{ run_intent }}"
+                      command: "climate.set_hvac_mode {{ desired_mode }}"
                   - action: climate.set_hvac_mode
                     target:
                       entity_id: climate.kitchen_ac
@@ -820,12 +846,28 @@ script:
                   {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
               - variables:
                   actual_fan: "{{ state_attr('climate.kitchen_ac', 'fan_mode') or '' }}"
+                  selected_fan: "{{ states('input_select.kitchen_fan_override') }}"
               - if:
                   - condition: template
                     value_template: >-
-                      {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and
-                         desired_fan != '' and fan_request_ok == 'false' }}
+                      {% set af = (actual_fan or '') | lower %}
+                      {% set df = (desired_fan or '') | lower %}
+                      {% set sf = selected_fan | lower %}
+                      {% if desired_fan == '' %}
+                        {% set should_fan = false %}
+                      {% elif af == df or af == sf %}
+                        {% set should_fan = false %}
+                      {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}
+                        {% set should_fan = false %}
+                      {% else %}
+                        {% set should_fan = true %}
+                      {% endif %}
+                      {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and should_fan }}
                 then:
+                  - action: script.kitchen_ac_record_physical_command
+                    data:
+                      cid: "{{ run_intent }}"
+                      command: "climate.set_fan_mode {{ desired_fan }}"
                   - action: climate.set_fan_mode
                     target:
                       entity_id: climate.kitchen_ac
@@ -845,6 +887,10 @@ script:
                       {{ actual_mode != 'dry' and
                          states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
                 then:
+                  - action: script.kitchen_ac_record_physical_command
+                    data:
+                      cid: "{{ run_intent }}"
+                      command: climate.set_hvac_mode dry
                   - action: climate.set_hvac_mode
                     target:
                       entity_id: climate.kitchen_ac
@@ -891,6 +937,10 @@ script:
                   {{ actual_mode != 'off' and
                      states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
             then:
+              - action: script.kitchen_ac_record_physical_command
+                data:
+                  cid: "{{ run_intent }}"
+                  command: climate.turn_off
               - action: climate.turn_off
                 target:
                   entity_id: climate.kitchen_ac

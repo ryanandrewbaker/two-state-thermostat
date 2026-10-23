@@ -4,6 +4,11 @@
  */
 
 import {
+  evaluateFanConfirmation,
+  evaluatePhysicalConverged,
+  type FanConfirmation,
+} from "./kitchen-climate-yaml-templates";
+import {
   mapSelectedFanToSensibo,
   type ControllerState,
   type Direction,
@@ -71,19 +76,17 @@ export function fanRequestSatisfied(
   actualFan: string,
   availableModes: string[],
 ): boolean {
-  if (!actualFan) return false;
-  const desired = mapSelectedFanToSensibo(selectedFan, availableModes);
-  if (!desired) return true;
-  if (actualFan.toLowerCase() === desired.toLowerCase()) return true;
-  const prefs: Record<string, string[]> = {
-    high: ["high", "auto"],
-    medium: ["medium", "auto"],
-    low: ["low", "quiet"],
-    quiet: ["quiet", "low"],
-    auto: ["auto", "high", "medium", "low"],
-  };
-  const acceptable = prefs[selectedFan.toLowerCase()] ?? [desired.toLowerCase()];
-  return acceptable.includes(actualFan.toLowerCase());
+  const desiredMapped = mapSelectedFanToSensibo(selectedFan, availableModes);
+  return evaluateFanConfirmation(selectedFan, actualFan, desiredMapped).converged;
+}
+
+export function shouldIssueFanCommand(
+  selectedFan: string,
+  actualFan: string,
+  _availableModes: string[],
+  desiredMapped: string,
+): boolean {
+  return evaluateFanConfirmation(selectedFan, actualFan, desiredMapped).shouldCommand;
 }
 
 export function computePhysicalIntent(input: ActuatorInputs): PhysicalIntent {
@@ -132,31 +135,17 @@ export function isActuatorConverged(
   if (intent.desiredMode === "off") {
     return input.actualMode === "off";
   }
-  const modeMatches =
-    intent.desiredMode === input.actualMode ||
-    physicalFanModesMatch(intent.desiredMode, input.actualMode);
-  if (!modeMatches) return false;
 
-  if (
-    (intent.desiredMode === "heat" || intent.desiredMode === "cool") &&
-    intent.desiredTarget !== null &&
-    Math.abs(input.actualTarget - intent.desiredTarget) > 0.1
-  ) {
-    return false;
-  }
-
-  if (
-    (intent.desiredMode === "heat" ||
-      intent.desiredMode === "cool" ||
-      intent.desiredMode === "fan" ||
-      intent.desiredMode === "fan_only") &&
-    intent.desiredFan !== "" &&
-    !fanRequestSatisfied(input.selectedFan, input.actualFan, input.fanModes)
-  ) {
-    return false;
-  }
-
-  return true;
+  return evaluatePhysicalConverged({
+    desiredMode: intent.desiredMode,
+    actualMode: input.actualMode,
+    desiredTarget: intent.desiredTarget ?? -999,
+    actualTarget: input.actualTarget,
+    desiredFan: intent.desiredFan,
+    actualFan: input.actualFan,
+    selectedFan: input.selectedFan,
+    fanModes: input.fanModes,
+  });
 }
 
 export function secondsSince(
@@ -284,7 +273,12 @@ export function planActuatorCommands(
 
     if (
       intent.desiredFan !== "" &&
-      !fanRequestSatisfied(input.selectedFan, input.actualFan, input.fanModes)
+      shouldIssueFanCommand(
+        input.selectedFan,
+        input.actualFan,
+        input.fanModes,
+        intent.desiredFan,
+      )
     ) {
       commands.push({ type: "set_fan_mode", fanMode: intent.desiredFan });
     }
@@ -304,7 +298,12 @@ export function planActuatorCommands(
     }
     if (
       intent.desiredFan !== "" &&
-      !fanRequestSatisfied(input.selectedFan, input.actualFan, input.fanModes)
+      shouldIssueFanCommand(
+        input.selectedFan,
+        input.actualFan,
+        input.fanModes,
+        intent.desiredFan,
+      )
     ) {
       commands.push({ type: "set_fan_mode", fanMode: intent.desiredFan });
     }
@@ -516,15 +515,21 @@ export function effectiveFanDisplay(
   actualMode: PhysicalHvacMode,
   actualFan: string,
   requestedFan: string,
+  fanModes: string[] = [],
 ): {
   reported: string;
   requested: string;
   confirmed: boolean;
+  confirmation: FanConfirmation;
 } {
   const reported = actualMode === "off" ? "off" : actualFan || "unknown";
-  const confirmed =
-    actualMode !== "off" &&
-    actualFan !== "" &&
-    actualFan.toLowerCase() === requestedFan.toLowerCase();
-  return { reported, requested: requestedFan, confirmed };
+  const desired = mapSelectedFanToSensibo(requestedFan, fanModes);
+  const evaluation = evaluateFanConfirmation(requestedFan, actualFan, desired);
+  const confirmed = evaluation.status === "exact";
+  return {
+    reported,
+    requested: requestedFan,
+    confirmed,
+    confirmation: evaluation.status,
+  };
 }

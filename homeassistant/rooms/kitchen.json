@@ -1,13 +1,32 @@
 {
   "room_id": "kitchen",
   "display_name": "Kitchen",
+  "audit_status": "confirmed",
+  "generate_package": false,
   "package_file": "kitchen_auto_climate.yaml",
   "physical_climate": "climate.kitchen_ac",
-  "virtual_climate_unique_id": "kitchen_auto_climate",
+  "virtual_climate": "climate.kitchen_auto_climate",
   "debug_log_prefix": "KITCHEN_CLIMATE_DEBUG session=16f286",
-  "control_temperature_sources": [
-    { "entity": "sensor.livingroom_soil_temperature", "label": "room_sensor_temperature" },
-    { "entity": "sensor.kitchen_temperature_feels_like", "label": "sensibo_feels_like_temperature" }
-  ],
-  "card_entity": "climate.kitchen_auto_climate"
+  "control_temperature": {
+    "calculation": "equal_average",
+    "sources": [
+      {
+        "type": "entity_state",
+        "entity": "sensor.livingroom_soil_temperature",
+        "label": "room_sensor_temperature"
+      },
+      {
+        "type": "entity_state",
+        "entity": "sensor.kitchen_temperature_feels_like",
+        "label": "sensibo_feels_like_temperature"
+      }
+    ]
+  },
+  "humidity_source": {
+    "type": "climate_attribute",
+    "entity": "climate.kitchen_ac",
+    "attribute": "current_humidity"
+  },
+  "known_competing_automations": ["Kitchen AC Temperature Control"],
+  "audit_notes": "Source package in repo (hand-maintained). Live deploy version and physical hvac_modes/fan_modes not verified from this environment."
 }

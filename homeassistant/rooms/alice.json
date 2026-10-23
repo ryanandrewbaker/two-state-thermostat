@@ -1,0 +1,11 @@
+{
+  "room_id": "alice",
+  "display_name": "Alice's room",
+  "audit_status": "blocked",
+  "generate_package": false,
+  "audit_notes": "No Home Assistant config access from audit environment. Provide entity registry export before any package generation.",
+  "physical_climate": null,
+  "virtual_climate": null,
+  "control_temperature": null,
+  "humidity_source": null
+}

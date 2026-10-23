@@ -1,0 +1,11 @@
+{
+  "room_id": "main_bedroom",
+  "display_name": "Main bedroom",
+  "audit_status": "blocked",
+  "generate_package": false,
+  "audit_notes": "No Home Assistant config access from audit environment. Card docs reference climate.bedroom_auto_climate as an example only — not verified as this installation's main bedroom entity.",
+  "physical_climate": null,
+  "virtual_climate": null,
+  "control_temperature": null,
+  "humidity_source": null
+}

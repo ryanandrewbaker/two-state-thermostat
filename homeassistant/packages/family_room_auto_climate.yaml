@@ -1,8 +1,8 @@
 ###############################################################################
 # FAMILY ROOM AUTO CLIMATE (package)
 #
-# Generated from family_room_auto_climate.yaml — run: npm run generate:climate-packages
-# Room config: homeassistant/rooms/family_room.json
+# Generated — npm run generate:climate-packages
+# Audit: homeassistant/rooms/family_room.json (audit_status=confirmed)
 #
 
 input_boolean:
@@ -186,20 +186,20 @@ template:
         state_class: measurement
         unit_of_measurement: "°C"
         availability: >-
-          {{ is_number(states('sensor.family_room_temperature')) or is_number(states('sensor.family_room_temperature_feels_like')) }}
+          {{ is_number(states('sensor.familyroom_temperature_couch_temperature')) or is_number(state_attr('climate.family_room_ac', 'current_temperature')) }}
         state: >-
-          {% set src0 = states('sensor.family_room_temperature') %}
-          {% set src1 = states('sensor.family_room_temperature_feels_like') %}
+          {% set src0 = states('sensor.familyroom_temperature_couch_temperature') %}
+          {% set src1 = state_attr('climate.family_room_ac', 'current_temperature') %}
           {% set ns = namespace(values=[]) %}
           {% if is_number(src0) %}{% set ns.values = ns.values + [src0 | float] %}{% endif %}
           {% if is_number(src1) %}{% set ns.values = ns.values + [src1 | float] %}{% endif %}
           {{ ((ns.values | sum) / (ns.values | count)) | round(1) if ns.values | count > 0 else none }}
         attributes:
-          room_sensor_temperature: >-
-            {% set value = states('sensor.family_room_temperature') %}
+          couch_sensor_temperature: >-
+            {% set value = states('sensor.familyroom_temperature_couch_temperature') %}
             {{ value | float | round(1) if is_number(value) else none }}
-          sensibo_feels_like_temperature: >-
-            {% set value = states('sensor.family_room_temperature_feels_like') %}
+          physical_current_temperature: >-
+            {% set value = state_attr('climate.family_room_ac', 'current_temperature') %}
             {{ value | float | round(1) if is_number(value) else none }}
           calculation: equal_average
 

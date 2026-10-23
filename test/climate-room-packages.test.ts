@@ -103,4 +103,17 @@ describe("YAML template decisions (parity with homeassistant/lib)", () => {
     expect(family).toContain("{% elif virtual_fan_only %}");
     expect(family).toContain("desired_mode in ['fan','fan_only']");
   });
+
+  it("family room uses audited couch sensor and physical current_temperature", () => {
+    const family = readFileSync(
+      join(packagesDir, "family_room_auto_climate.yaml"),
+      "utf8",
+    );
+    expect(family).toContain("sensor.familyroom_temperature_couch_temperature");
+    expect(family).toContain(
+      "state_attr('climate.family_room_ac', 'current_temperature')",
+    );
+    expect(family).not.toContain("sensor.family_room_temperature_feels_like");
+    expect(family).not.toContain("sensor.family_room_temperature')");
+  });
 });

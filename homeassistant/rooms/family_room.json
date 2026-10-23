@@ -1,14 +1,32 @@
 {
   "room_id": "family_room",
   "display_name": "Family Room",
+  "audit_status": "confirmed",
+  "generate_package": true,
   "package_file": "family_room_auto_climate.yaml",
   "physical_climate": "climate.family_room_ac",
-  "virtual_climate_unique_id": "family_room_auto_climate",
+  "virtual_climate": "climate.family_room_auto_climate",
   "debug_log_prefix": "FAMILY_ROOM_CLIMATE_DEBUG session=16f286-fr",
-  "control_temperature_sources": [
-    { "entity": "sensor.family_room_temperature", "label": "room_sensor_temperature" },
-    { "entity": "sensor.family_room_temperature_feels_like", "label": "sensibo_feels_like_temperature", "optional": true }
-  ],
-  "card_entity": "climate.family_room_auto_climate",
-  "_comment": "Confirm temperature entity IDs on live HA before deploy; edit this file and re-run npm run generate:climate-packages."
+  "control_temperature": {
+    "calculation": "equal_average",
+    "sources": [
+      {
+        "type": "entity_state",
+        "entity": "sensor.familyroom_temperature_couch_temperature",
+        "label": "couch_sensor_temperature"
+      },
+      {
+        "type": "climate_attribute",
+        "entity": "climate.family_room_ac",
+        "attribute": "current_temperature",
+        "label": "physical_current_temperature"
+      }
+    ]
+  },
+  "humidity_source": {
+    "type": "climate_attribute",
+    "entity": "climate.family_room_ac",
+    "attribute": "current_humidity"
+  },
+  "audit_notes": "Control temperature logic confirmed by operator (couch sensor + physical current_temperature). Virtual/physical entity IDs match card tests; hvac_modes/fan_modes and competing automations require live HA export."
 }

@@ -1,98 +1,120 @@
-# Whole-house Two State Thermostat — audit (2026-10-23)
+# Whole-house climate entity audit (mandatory)
 
-This document inventories **what this git repo can prove** versus what **requires live Home Assistant** access.
+**Audit date:** 2026-10-23  
+**Home Assistant live access:** **None** (`/config` not mounted; no `ha` CLI; no API token in this environment)
 
-## 1. Installation discovery
+Until `homeassistant/tools/export-climate-audit.sh` output (or equivalent) is attached, **Olivia, Alice, and Main bedroom cannot be confirmed** and **must not be deployed** from generated packages.
 
-### In repo (inspectable now)
+---
 
-| Room | Virtual climate | Physical (configured) | Package file | Card example |
-|------|-----------------|----------------------|--------------|--------------|
-| **Kitchen** | `climate.kitchen_auto_climate` | `climate.kitchen_ac` | `packages/kitchen_auto_climate.yaml` (source) | `homeassistant/README.md` |
-| **Family Room** | `climate.family_room_auto_climate` | `climate.family_room_ac` | `packages/family_room_auto_climate.yaml` (**generated**) | `README.md`, tests |
-| **Bedroom** | `climate.bedroom_auto_climate` (documented only) | *not in repo* | *none* | `README.md` Dry example |
+## Access summary
 
-Room metadata: `homeassistant/rooms/*.json`. Regenerate Family Room (and future rooms) with:
+| Source | Available? | What it provides |
+|--------|------------|------------------|
+| Repo `kitchen_auto_climate.yaml` | Yes | Kitchen virtual/physical IDs, control-temp formula, actuator v0.6.5+ |
+| Repo `family_room_auto_climate.yaml` | Yes (generated) | Family Room IDs from **partial** audit only |
+| Operator statement | Yes | Family Room: `sensor.familyroom_temperature_couch_temperature` + `climate.family_room_ac` `current_temperature` |
+| HA entity registry / states | **No** | hvac_modes, fan_modes, Olivia/Alice/Main bedroom IDs |
+| HA packages / automations on disk | **No** | Competing writers (except Kitchen AC Temperature Control — reported) |
+| Lovelace `.storage` | **No** | Per-dashboard card YAML |
+
+---
+
+## Room matrix (all five rooms)
+
+### 1. Kitchen
+
+| Field | Value | Verification |
+|-------|--------|--------------|
+| Virtual thermostat | `climate.kitchen_auto_climate` | Repo package |
+| Physical AC/Sensibo | `climate.kitchen_ac` | Repo package |
+| Primary temperature | `sensor.livingroom_soil_temperature` | Repo package |
+| Secondary temperature | `sensor.kitchen_temperature_feels_like` | Repo package |
+| Control temperature | Equal average of primary + secondary → `sensor.kitchen_control_temperature` | Repo package |
+| Humidity | `state_attr('climate.kitchen_ac', 'current_humidity')` → `sensor.kitchen_humidity` | Repo package |
+| Physical HVAC modes | **Unverified live** | Needs HA state |
+| Physical fan speeds | **Unverified live** | Needs HA state |
+| Fan automatic | `input_boolean.kitchen_fan_automatic` | Repo |
+| Fan override | `input_select.kitchen_fan_override` | Repo |
+| Boost | `script.kitchen_climate_boost`, `timer.kitchen_climate_boost`, `input_boolean.kitchen_climate_boost` | Repo |
+| Dry | `switch.kitchen_dry_mode`, `script.kitchen_dry_cycle` | Repo |
+| Min-cycle | `timer.kitchen_ac_min_cycle_hold`, deferred actions, v0.6.5 actuator | Repo |
+| Dashboard card | **Unverified** | Needs Lovelace export |
+| Physical command writers | Package `script.kitchen_actuator_apply` (intended sole writer) | Repo |
+| Competing automations | **`Kitchen AC Temperature Control`** (reported on production) | Operator — disable on HA after package active |
+| Package in repo | `packages/kitchen_auto_climate.yaml` (source) | Confirmed |
+| Deployment readiness | **Conditional** — disable legacy automation; confirm live package ≥ v0.6.5 | Not deployed from this session |
+
+### 2. Family Room
+
+| Field | Value | Verification |
+|-------|--------|--------------|
+| Virtual thermostat | `climate.family_room_auto_climate` | Card tests / README; **live unverified** |
+| Physical AC/Sensibo | `climate.family_room_ac` | Card tests; **live unverified** |
+| Primary temperature | `sensor.familyroom_temperature_couch_temperature` | **Operator confirmed** |
+| Secondary temperature | `state_attr('climate.family_room_ac', 'current_temperature')` | **Operator confirmed** |
+| Control temperature | Equal average → `sensor.family_room_control_temperature` | Regenerated in repo |
+| Humidity | `state_attr('climate.family_room_ac', 'current_humidity')` | Same pattern as Kitchen (inherited template) |
+| Physical HVAC modes | **Unverified live** | Needs HA state |
+| Physical fan speeds | **Unverified live** | Needs HA state |
+| Fan automatic | `input_boolean.family_room_fan_automatic` | Naming convention / tests |
+| Fan override | `input_select.family_room_fan_override` | Naming convention / tests |
+| Boost / Dry / min-cycle | `family_room_*` parallels (generated package) | Repo generated |
+| Dashboard card | **Unverified** | Needs Lovelace export |
+| Physical command writers | Intended: `script.family_room_actuator_apply` only | Generated package |
+| Competing automations | **Unknown** | Grep on HA required |
+| Package in repo | `packages/family_room_auto_climate.yaml` | Regenerated with audited sensors |
+| Deployment readiness | **Not ready** — confirm entity IDs on HA; diff against **deployed** YAML; verify no duplicate writers | **Do not deploy** until live audit |
+
+### 3. Olivia's room
+
+| Field | Value |
+|-------|--------|
+| All entities | **Unknown — blocked** |
+| `homeassistant/rooms/olivia.json` | `audit_status: blocked`, `generate_package: false` |
+| Package | **None** (by design) |
+| Deployment readiness | **Blocked** until HA export fills `rooms/olivia.json` |
+
+### 4. Alice's room
+
+| Field | Value |
+|-------|--------|
+| All entities | **Unknown — blocked** |
+| `homeassistant/rooms/alice.json` | `audit_status: blocked`, `generate_package: false` |
+| Package | **None** |
+| Deployment readiness | **Blocked** |
+
+### 5. Main bedroom
+
+| Field | Value |
+|-------|--------|
+| All entities | **Unknown — blocked** |
+| Note | `climate.bedroom_auto_climate` appears in **card docs/tests only** — not confirmed as this home's main bedroom |
+| `homeassistant/rooms/main_bedroom.json` | `audit_status: blocked` |
+| Package | **None** |
+| Deployment readiness | **Blocked** |
+
+---
+
+## Generator gate (fix applied)
+
+- Room JSON must have `audit_status: "confirmed"` and `generate_package: true`.
+- `control_temperature.sources` supports `entity_state` and `climate_attribute` (no placeholder sensors).
+- Olivia / Alice / Main bedroom are **not generated**.
+- Family Room regenerated from operator-confirmed sensors only.
 
 ```bash
 npm run generate:climate-packages
 ```
 
-### Requires live HA (not available from this workspace)
+---
 
-Run on the HA host:
+## Required before any deployment recommendation
 
-```bash
-# Packages
-ls -la /config/packages/
-grep -ril 'dual_smart_thermostat\|auto_climate' /config/packages/ /config/automations.yaml /config/configuration.yaml 2>/dev/null
+1. Run `homeassistant/tools/export-climate-audit.sh` on HA; attach output.
+2. For each room, confirm virtual + physical + sensors match `homeassistant/rooms/*.json`.
+3. Record `hvac_modes` and `fan_modes` for each physical climate.
+4. List and resolve competing automations (Kitchen: disable **Kitchen AC Temperature Control**).
+5. Per-room live tests: Fan Only, manual fan, Boost, Dry, min-cycle, command count stable.
 
-# Card instances (storage-mode Lovelace)
-grep -r 'custom:two-state-thermostat' /config/.storage/ 2>/dev/null
-
-# Every writer to physical climates
-grep -rE 'climate\.(set_hvac_mode|set_temperature|set_fan_mode|turn_off)' /config/ \
-  --include='*.yaml' --include='*.yml' | grep -v '^#'
-
-# Known legacy competitor (Kitchen)
-grep -ri 'Kitchen AC Temperature Control' /config/
-```
-
-Record `hvac_modes` and `fan_modes` from **Developer Tools → States** for each `climate.*_ac` entity.
-
-## 2. Physical command sources & ownership
-
-**Intended model:** one authoritative package actuator per physical split (`script.<room>_actuator_apply` + automation `<Room> Auto Climate: Apply physical state`). The Lovelace card only calls the **virtual** climate and helpers/scripts.
-
-### Confirmed competing control (operator-reported)
-
-| Automation | Risk | Action |
-|------------|------|--------|
-| **Kitchen AC Temperature Control** | Legacy automation writing `climate.kitchen_ac` (temperature/HVAC) in parallel with `kitchen_actuator_apply` → repeated Sensibo beeps | **Disable or delete in HA UI** after Kitchen v0.6.5+ package is active. Do not remove from this repo (not present here). |
-
-### Audit checklist per physical entity
-
-For each `climate.<room>_ac`:
-
-1. List automations/scripts whose actions target that entity (grep above).
-2. Mark each as **authoritative**, **legacy (disable)**, or **read-only** (e.g. notifications).
-3. Enable **automation trace** on the room actuator automation.
-
-See `homeassistant/COMPETING_CONTROLS.md`.
-
-## 3. Fan Only consistency (Kitchen v0.6.5 reference)
-
-Applied in **both** `kitchen_auto_climate.yaml` and generated `family_room_auto_climate.yaml`:
-
-- Virtual `fan_only` → state controller `idle` (no heat/cool bands).
-- Actuator maps to first supported physical `fan` / `fan_only` HVAC mode.
-- Native Jinja booleans for convergence (`{% set fan_ok %}`), not string `true`/`false`.
-- Manual fan speeds require **exact** physical match; `auto` selection allows fallback speeds.
-- `script.<room>_ac_record_physical_command` before **every** physical `climate.*` service.
-- Diagnostics: `sensor.<room>_ac_actuator_diagnostics` (`fan_only_supported`, command count, last command).
-
-## 4. Code deduplication (no big-bang migration)
-
-| Layer | Approach |
-|-------|----------|
-| **Shared behaviour** | TypeScript: `kitchen-climate-actuator.ts`, `kitchen-climate-yaml-templates.ts`, `kitchen-climate-state-machine.ts` + Vitest |
-| **Per-room HA YAML** | `kitchen_auto_climate.yaml` = source; `scripts/generate-climate-packages.mjs` + `homeassistant/rooms/<room>.json` → other packages |
-| **Future** | Add `bedroom.json` + regenerate; optional HA blueprint later — not required for Family Room fix |
-
-## 5. Room matrix
-
-| Room | Config inspected | Defects found | Fixes in repo | Fan HVAC support | Conflicting automations | Deploy status | Live tests |
-|------|------------------|---------------|---------------|------------------|-------------------------|---------------|------------|
-| **Kitchen** | Repo package v0.6.5+ | Legacy `Kitchen AC Temperature Control` (live); old fan_only gap (fixed in repo) | `kitchen_auto_climate.yaml` | Confirm on `climate.kitchen_ac` | **Disable legacy automation on HA** | Operator: v0.6.5+ on HA (verify) | Fan only, manual fan, idle beeps, `kitchen_ac_command_count` stable |
-| **Family Room** | Repo generated package; tests use card entities | Deployed HA YAML **old** (no fan_only path); same class of bug as pre-fix Kitchen | `family_room_auto_climate.yaml` generated | Confirm on `climate.family_room_ac` | **Unknown — run live grep** | **Not deployed** (repo only) | Same checklist as Kitchen after deploy |
-| **Bedroom** | README only | Unknown | None | Unknown | Unknown | Unknown | N/A until package exists |
-
-## 6. Validation
-
-```bash
-npm test
-ruby -ryaml -e "Dir['homeassistant/packages/*_auto_climate.yaml'].each { |f| YAML.load_file(f) }"
-npm run generate:climate-packages   # after editing room JSON
-```
-
-**Do not restart Home Assistant** without explicit approval.
+**No HA configuration changes, package deploy, automation disable, or restart were performed in this audit.**

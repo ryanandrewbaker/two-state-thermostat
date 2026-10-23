@@ -286,9 +286,9 @@ describe("heat → idle → heat within min-cycle", () => {
     expect(sim.deferredAction).toBe("none");
     expect(sim.physical.actualMode).toBe("heat");
     expect(heatCmds.some((c) => c.type === "turn_off")).toBe(false);
-    expect(
-      heatCmds.some((c) => c.type === "defer" && c.action === "start"),
-    ).toBe(false);
+    expect(heatCmds.some((c) => c.type === "defer" && c.action === "start")).toBe(
+      false,
+    );
   });
 
   it("after shutdown was sent: re-heat within min-cycle defers start", () => {
@@ -338,7 +338,6 @@ describe("heat → idle → heat within min-cycle", () => {
 });
 
 describe("failure scenario simulations", () => {
-
   it("2: off → on immediately after user off uses defer start", () => {
     const sim = new ActuatorSimulator({
       controllerState: "idle",

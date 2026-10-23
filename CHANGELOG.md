@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-10-23
+
+### Fixed
+
+- CI lint (Prettier) on `test/kitchen-climate-actuator.test.ts` so release workflow completes.
+
 ## [0.6.2] - 2026-10-23
 
 ### Added

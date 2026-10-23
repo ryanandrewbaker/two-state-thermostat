@@ -4,20 +4,18 @@ The Two State Thermostat **card** must not call `climate.set_*` on the physical 
 
 ## Kitchen — `Kitchen AC Temperature Control`
 
-**Status:** Reported active on production; conflicts with `Kitchen Auto Climate: Apply physical state` / `script.kitchen_actuator_apply`.
+**Historical issue:** This automation ran alongside `Kitchen Auto Climate: Apply physical state` / `script.kitchen_actuator_apply` and issued parallel `climate.*` calls on `climate.kitchen_ac`, causing **continuous Sensibo beeping**.
 
-**Symptoms:** Continuous Sensibo beeps while Kitchen package actuator is enabled.
+**Production resolution (2026-10-23):** Operator **disabled** `Kitchen AC Temperature Control` in Home Assistant. **Confirmed: beeping stopped.**
 
-**Resolution (operator, on HA):**
+**Current expectation:**
 
-1. **Settings → Automations & scenes** → find **Kitchen AC Temperature Control**.
-2. Open **Traces** (if enabled) and confirm it calls `climate.set_temperature` or `climate.set_hvac_mode` on `climate.kitchen_ac`.
-3. **Disable** the automation (or remove its actions targeting `climate.kitchen_ac`).
-4. Leave **Kitchen Auto Climate: Apply physical state** enabled as the sole writer.
-5. Verify `input_number.kitchen_ac_command_count` only increments on intentional user/controller changes.
+- **Kitchen AC Temperature Control** remains **disabled** (do not re-enable while the package actuator is authoritative).
+- **Kitchen Auto Climate: Apply physical state** is the sole intended writer to `climate.kitchen_ac`.
+- Monitor `input_number.kitchen_ac_command_count` and logs (`KITCHEN_CLIMATE_DEBUG`) after any automation changes.
 
-Do **not** delete from this git repository — the automation lives only on the HA instance.
+The automation exists only on the HA instance, not in this git repository.
 
 ## Family Room and other rooms
 
-Repeat the grep procedure in `homeassistant/AUDIT.md` for each `climate.<room>_ac`. Disable any automation that is not the matching `<Room> Auto Climate: Apply physical state` package automation.
+Use `homeassistant/tools/export-climate-audit.sh` (see `OPERATOR_HA_EXPORT.md`) to list automations and scripts that call `climate.set_*` on each physical entity. Disable or refactor any writer that is not the matching `<Room> Auto Climate: Apply physical state` package automation.

@@ -5,6 +5,8 @@
 
 Until `homeassistant/tools/export-climate-audit.sh` output (or equivalent) is attached, **Olivia, Alice, and Main bedroom cannot be confirmed** and **must not be deployed** from generated packages.
 
+**Operator procedure:** `homeassistant/tools/OPERATOR_HA_EXPORT.md`
+
 ---
 
 ## Access summary
@@ -15,7 +17,7 @@ Until `homeassistant/tools/export-climate-audit.sh` output (or equivalent) is at
 | Repo `family_room_auto_climate.yaml` | Yes (generated) | Family Room IDs from **partial** audit only |
 | Operator statement | Yes | Family Room: `sensor.familyroom_temperature_couch_temperature` + `climate.family_room_ac` `current_temperature` |
 | HA entity registry / states | **No** | hvac_modes, fan_modes, Olivia/Alice/Main bedroom IDs |
-| HA packages / automations on disk | **No** | Competing writers (except Kitchen AC Temperature Control — reported) |
+| HA packages / automations on disk | **No** | Kitchen legacy automation resolved on HA (see below) |
 | Lovelace `.storage` | **No** | Per-dashboard card YAML |
 
 ---
@@ -41,9 +43,9 @@ Until `homeassistant/tools/export-climate-audit.sh` output (or equivalent) is at
 | Min-cycle | `timer.kitchen_ac_min_cycle_hold`, deferred actions, v0.6.5 actuator | Repo |
 | Dashboard card | **Unverified** | Needs Lovelace export |
 | Physical command writers | Package `script.kitchen_actuator_apply` (intended sole writer) | Repo |
-| Competing automations | **`Kitchen AC Temperature Control`** (reported on production) | Operator — disable on HA after package active |
+| Competing automations | **`Kitchen AC Temperature Control`** — **disabled on production (2026-10-23)**; continuous beeping **stopped** | Operator confirmed |
 | Package in repo | `packages/kitchen_auto_climate.yaml` (source) | Confirmed |
-| Deployment readiness | **Conditional** — disable legacy automation; confirm live package ≥ v0.6.5 | Not deployed from this session |
+| Deployment readiness | **Improved** — sole writer should be package actuator; confirm live package ≥ v0.6.5 and run export for other rooms | Kitchen legacy conflict resolved on HA |
 
 ### 2. Family Room
 
@@ -114,7 +116,7 @@ npm run generate:climate-packages
 1. Run `homeassistant/tools/export-climate-audit.sh` on HA; attach output.
 2. For each room, confirm virtual + physical + sensors match `homeassistant/rooms/*.json`.
 3. Record `hvac_modes` and `fan_modes` for each physical climate.
-4. List and resolve competing automations (Kitchen: disable **Kitchen AC Temperature Control**).
+4. List competing automations per room (Kitchen: **Kitchen AC Temperature Control** already **disabled** on HA — verify it stays off).
 5. Per-room live tests: Fan Only, manual fan, Boost, Dry, min-cycle, command count stable.
 
 **No HA configuration changes, package deploy, automation disable, or restart were performed in this audit.**

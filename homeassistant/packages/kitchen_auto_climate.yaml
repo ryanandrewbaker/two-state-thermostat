@@ -1,0 +1,1112 @@
+###############################################################################
+# KITCHEN AUTO CLIMATE (package)
+#
+# Deploy: copy into config/packages/ and include packages in configuration.yaml.
+# Reference implementation for the Two State Thermostat card contract.
+###############################################################################
+
+input_boolean:
+  kitchen_auto_heat_demand:
+    name: Kitchen Auto Heat Demand
+    icon: mdi:fire
+    initial: false
+
+  kitchen_auto_cool_demand:
+    name: Kitchen Auto Cool Demand
+    icon: mdi:snowflake
+    initial: false
+
+  kitchen_auto_fan_active:
+    name: Kitchen Auto Fan Active
+    icon: mdi:fan
+    initial: false
+
+  kitchen_fan_automatic:
+    name: Kitchen Fan Automatic
+    icon: mdi:fan-clock
+
+  kitchen_climate_boost:
+    name: Kitchen Climate Boost
+    icon: mdi:rocket-launch
+
+  kitchen_dry_active:
+    name: Kitchen Dry Cycle Active
+    icon: mdi:water-percent
+    initial: false
+
+  kitchen_targets_initialized:
+    name: Kitchen Targets Initialized
+    icon: mdi:database-check
+
+  kitchen_climate_startup_complete:
+    name: Kitchen Climate Startup Complete
+    icon: mdi:restart-check
+    initial: false
+
+timer:
+  kitchen_climate_boost:
+    name: Kitchen Climate Boost
+    duration: "00:30:00"
+    restore: true
+
+  kitchen_ac_min_cycle_hold:
+    name: Kitchen AC Min Cycle Hold
+    duration: "00:05:00"
+    restore: false
+
+input_datetime:
+  kitchen_ac_last_power_on:
+    name: Kitchen AC Last Power On
+    has_date: true
+    has_time: true
+
+  kitchen_ac_last_power_off:
+    name: Kitchen AC Last Power Off
+    has_date: true
+    has_time: true
+
+input_number:
+  kitchen_saved_target_low:
+    name: Kitchen Saved Low Target
+    min: 10
+    max: 29
+    step: 0.5
+    unit_of_measurement: "°C"
+    mode: box
+
+  kitchen_saved_target_high:
+    name: Kitchen Saved High Target
+    min: 11
+    max: 30
+    step: 0.5
+    unit_of_measurement: "°C"
+    mode: box
+
+  kitchen_actuator_intent:
+    name: Kitchen Actuator Intent
+    min: 0
+    max: 999999
+    step: 1
+    mode: box
+
+input_select:
+  kitchen_fan_override:
+    name: Kitchen Fan Override
+    icon: mdi:fan-auto
+    options:
+      - high
+      - medium
+      - low
+      - quiet
+      - auto
+
+  kitchen_auto_controller_state:
+    name: Kitchen Auto Controller State
+    icon: mdi:state-machine
+    options:
+      - "off"
+      - boost
+      - maintain
+      - idle
+    initial: "off"
+
+  kitchen_auto_direction:
+    name: Kitchen Auto Direction
+    icon: mdi:swap-vertical
+    options:
+      - heat
+      - cool
+
+  kitchen_auto_fan_stage:
+    name: Kitchen Auto Fan Stage
+    icon: mdi:fan-chevron-up
+    options:
+      - "off"
+      - high
+      - medium
+      - low
+    initial: "off"
+
+  kitchen_ac_deferred_action:
+    name: Kitchen AC Deferred Action
+    icon: mdi:timer-sand
+    options:
+      - none
+      - start
+      - stop
+    initial: none
+
+template:
+  - binary_sensor:
+      - name: Kitchen Auto Heat Demand Debounced
+        unique_id: kitchen_auto_heat_demand_debounced
+        delay_on:
+          seconds: 12
+        delay_off:
+          seconds: 45
+        state: "{{ is_state('input_boolean.kitchen_auto_heat_demand', 'on') }}"
+
+      - name: Kitchen Auto Cool Demand Debounced
+        unique_id: kitchen_auto_cool_demand_debounced
+        delay_on:
+          seconds: 12
+        delay_off:
+          seconds: 45
+        state: "{{ is_state('input_boolean.kitchen_auto_cool_demand', 'on') }}"
+
+  - sensor:
+      - name: Kitchen Control Temperature
+        unique_id: kitchen_control_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        availability: >-
+          {% set room = states('sensor.livingroom_soil_temperature') %}
+          {% set sensibo = states('sensor.kitchen_temperature_feels_like') %}
+          {{ is_number(room) or is_number(sensibo) }}
+        state: >-
+          {% set room = states('sensor.livingroom_soil_temperature') %}
+          {% set sensibo = states('sensor.kitchen_temperature_feels_like') %}
+          {% set ns = namespace(values=[]) %}
+          {% if is_number(room) %}{% set ns.values = ns.values + [room | float] %}{% endif %}
+          {% if is_number(sensibo) %}{% set ns.values = ns.values + [sensibo | float] %}{% endif %}
+          {{ ((ns.values | sum) / (ns.values | count)) | round(1) if ns.values | count > 0 else none }}
+        attributes:
+          room_sensor_temperature: >-
+            {% set value = states('sensor.livingroom_soil_temperature') %}
+            {{ value | float | round(1) if is_number(value) else none }}
+          sensibo_feels_like_temperature: >-
+            {% set value = states('sensor.kitchen_temperature_feels_like') %}
+            {{ value | float | round(1) if is_number(value) else none }}
+          calculation: equal_average
+
+      - name: Kitchen Humidity
+        unique_id: kitchen_humidity
+        device_class: humidity
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: >-
+          {{ is_number(state_attr('climate.kitchen_ac', 'current_humidity')) }}
+        state: >-
+          {{ state_attr('climate.kitchen_ac', 'current_humidity') | float | round(1) }}
+        attributes:
+          source_entity: climate.kitchen_ac
+          source_attribute: current_humidity
+
+      - name: Kitchen Dew Point
+        unique_id: kitchen_dew_point
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        availability: >-
+          {% set t = state_attr('climate.kitchen_ac', 'current_temperature') %}
+          {% set rh = state_attr('climate.kitchen_ac', 'current_humidity') %}
+          {{ is_number(t) and is_number(rh) and rh | float > 0 }}
+        state: >-
+          {% set t = state_attr('climate.kitchen_ac', 'current_temperature') | float %}
+          {% set rh = state_attr('climate.kitchen_ac', 'current_humidity') | float %}
+          {% set a = 17.62 %}
+          {% set b = 243.12 %}
+          {% set gamma = log(rh / 100) + ((a * t) / (b + t)) %}
+          {{ ((b * gamma) / (a - gamma)) | round(1) }}
+        attributes:
+          source_entity: climate.kitchen_ac
+          temperature_attribute: current_temperature
+          humidity_attribute: current_humidity
+          calculation: Magnus formula
+
+      - name: Kitchen Auto Operating State
+        unique_id: kitchen_auto_operating_state
+        icon: >-
+          {% set s = states('input_select.kitchen_auto_controller_state') %}
+          {% set dry = is_state('input_boolean.kitchen_dry_active', 'on') %}
+          {% if s == 'boost' %}mdi:rocket-launch
+          {% elif s == 'maintain' %}mdi:radiator
+          {% elif dry %}mdi:water-percent
+          {% elif s == 'idle' %}mdi:pause-circle
+          {% else %}mdi:power{% endif %}
+        state: >-
+          {% set s = states('input_select.kitchen_auto_controller_state') %}
+          {% set d = states('input_select.kitchen_auto_direction') %}
+          {% set manual_boost = is_state('input_boolean.kitchen_climate_boost', 'on') %}
+          {% set dry = is_state('input_boolean.kitchen_dry_active', 'on') %}
+          {% if s == 'boost' or manual_boost %}Boost {{ 'Heating' if d == 'heat' else 'Cooling' }}
+          {% elif s == 'maintain' %}Maintain {{ 'Heating' if d == 'heat' else 'Cooling' }}
+          {% elif dry %}Drying
+          {% elif s == 'idle' %}Idle
+          {% elif s == 'off' %}Off
+          {% else %}{{ s | title }}{% endif %}
+        attributes:
+          direction: "{{ states('input_select.kitchen_auto_direction') }}"
+          boost_active: "{{ is_state('input_boolean.kitchen_climate_boost', 'on') }}"
+          boost_timer: timer.kitchen_climate_boost
+          base_heating_target: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_low') }}"
+          base_cooling_target: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_high') }}"
+          effective_heating_target: >-
+            {% set base = state_attr('climate.kitchen_auto_climate', 'target_temp_low') | float(20) %}
+            {{ (base + 1.0) if is_state('input_boolean.kitchen_climate_boost', 'on') and is_state('input_select.kitchen_auto_direction', 'heat') else base }}
+          effective_cooling_target: >-
+            {% set base = state_attr('climate.kitchen_auto_climate', 'target_temp_high') | float(24.5) %}
+            {{ (base - 1.0) if is_state('input_boolean.kitchen_climate_boost', 'on') and is_state('input_select.kitchen_auto_direction', 'cool') else base }}
+          automatic_fan_stage: "{{ states('input_select.kitchen_auto_fan_stage') }}"
+          selected_fan: "{{ states('input_select.kitchen_fan_override') }}"
+          dry_cycle_active: "{{ is_state('input_boolean.kitchen_dry_active', 'on') }}"
+          humidity: "{{ states('sensor.kitchen_humidity') }}"
+          dew_point: "{{ states('sensor.kitchen_dew_point') }}"
+          physical_hvac_mode: "{{ states('climate.kitchen_ac') }}"
+          physical_target: "{{ state_attr('climate.kitchen_ac', 'temperature') }}"
+          physical_fan_mode: "{{ state_attr('climate.kitchen_ac', 'fan_mode') }}"
+
+      - name: Kitchen Auto Fan Status
+        unique_id: kitchen_auto_fan_status
+        icon: mdi:fan
+        state: >-
+          {% if states('climate.kitchen_ac') == 'off' %}
+            off
+          {% else %}
+            {{ state_attr('climate.kitchen_ac', 'fan_mode') or 'unknown' }}
+          {% endif %}
+        attributes:
+          selected_profile: "{{ states('input_select.kitchen_fan_override') }}"
+          automatic_stage: "{{ states('input_select.kitchen_auto_fan_stage') }}"
+          fan_confirmed: >-
+            {{ (state_attr('climate.kitchen_ac', 'fan_mode') or '') | lower ==
+               states('input_select.kitchen_fan_override') | lower }}
+
+      - name: Kitchen Effective Heating Target
+        unique_id: kitchen_effective_heating_target
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state: >-
+          {% set base = state_attr('climate.kitchen_auto_climate', 'target_temp_low') | float(20) %}
+          {{ ((base + 1.0) if is_state('input_boolean.kitchen_climate_boost', 'on') and is_state('input_select.kitchen_auto_direction', 'heat') else base) | round(1) }}
+
+      - name: Kitchen Effective Cooling Target
+        unique_id: kitchen_effective_cooling_target
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state: >-
+          {% set base = state_attr('climate.kitchen_auto_climate', 'target_temp_high') | float(24.5) %}
+          {{ ((base - 1.0) if is_state('input_boolean.kitchen_climate_boost', 'on') and is_state('input_select.kitchen_auto_direction', 'cool') else base) | round(1) }}
+
+      - name: Kitchen Automatic Fan Recommendation
+        unique_id: kitchen_automatic_fan_recommendation
+        icon: mdi:fan-auto
+        state: "{{ states('input_select.kitchen_auto_fan_stage') }}"
+
+      - name: Kitchen Effective Fan Mode
+        unique_id: kitchen_effective_fan_mode
+        icon: mdi:fan
+        state: >-
+          {% set mode = states('climate.kitchen_ac') %}
+          {% if mode == 'off' %}off
+          {% else %}{{ state_attr('climate.kitchen_ac', 'fan_mode') or 'unknown' }}{% endif %}
+        attributes:
+          reported_fan: >-
+            {% set mode = states('climate.kitchen_ac') %}
+            {% if mode == 'off' %}off
+            {% else %}{{ state_attr('climate.kitchen_ac', 'fan_mode') or 'unknown' }}{% endif %}
+          requested_fan: "{{ states('input_select.kitchen_fan_override') }}"
+          automatic_stage: "{{ states('input_select.kitchen_auto_fan_stage') }}"
+          fan_confirmed: >-
+            {{ states('climate.kitchen_ac') != 'off' and
+               (state_attr('climate.kitchen_ac', 'fan_mode') or '') | lower ==
+               states('input_select.kitchen_fan_override') | lower }}
+          deferred_action: "{{ states('input_select.kitchen_ac_deferred_action') }}"
+          min_cycle_timer: "{{ states('timer.kitchen_ac_min_cycle_hold') }}"
+
+  - switch:
+      - name: Kitchen Dry Mode
+        unique_id: kitchen_dry_mode
+        icon: mdi:water-percent
+        state: "{{ is_state('input_boolean.kitchen_dry_active', 'on') }}"
+        turn_on:
+          - action: script.turn_on
+            target:
+              entity_id: script.kitchen_dry_cycle
+        turn_off:
+          - action: script.turn_on
+            target:
+              entity_id: script.kitchen_cancel_dry
+
+  - fan:
+      - name: Kitchen Auto Fan
+        unique_id: kitchen_auto_fan
+        icon: mdi:fan-auto
+        state: "{{ is_state('input_boolean.kitchen_auto_fan_active', 'on') }}"
+        preset_modes:
+          - high
+          - medium
+          - low
+          - quiet
+          - auto
+        preset_mode: >-
+          {% set selected = states('input_select.kitchen_fan_override') %}
+          {{ selected if selected in ['high','medium','low','quiet','auto'] else 'high' }}
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.kitchen_auto_fan_active
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.kitchen_auto_fan_active
+        set_preset_mode:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.kitchen_fan_override
+            data:
+              option: "{{ preset_mode }}"
+
+climate:
+  - platform: dual_smart_thermostat
+    name: Kitchen Auto Climate
+    unique_id: kitchen_auto_climate
+    target_sensor: sensor.kitchen_control_temperature
+    heater: input_boolean.kitchen_auto_heat_demand
+    cooler: input_boolean.kitchen_auto_cool_demand
+    fan: fan.kitchen_auto_fan
+    fan_on_with_ac: true
+    heat_cool_mode: true
+    initial_hvac_mode: "off"
+    min_temp: 10
+    max_temp: 30
+    target_temp_low: 20
+    target_temp_high: 24.5
+    target_temp_step: 0.5
+    precision: 0.1
+    cold_tolerance: 0.2
+    hot_tolerance: 0.2
+    heat_tolerance: 0.5
+    cool_tolerance: 0.5
+    min_cycle_duration:
+      minutes: 5
+
+script:
+  kitchen_climate_boost:
+    alias: "Kitchen Climate: Start 30-minute Boost"
+    icon: mdi:rocket-launch
+    mode: restart
+    sequence:
+      - condition: template
+        value_template: "{{ states('climate.kitchen_auto_climate') != 'off' }}"
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.kitchen_climate_boost
+      - action: timer.start
+        target:
+          entity_id: timer.kitchen_climate_boost
+        data:
+          duration: "00:30:00"
+
+  kitchen_dry_cycle:
+    alias: "Kitchen Climate: Dry Room"
+    icon: mdi:water-percent
+    mode: restart
+    sequence:
+      - condition: template
+        value_template: >-
+          {{ is_number(states('sensor.kitchen_humidity')) and
+             states('sensor.kitchen_humidity') | float > 55 }}
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.kitchen_dry_active
+      - wait_template: >-
+          {{ not is_state('input_boolean.kitchen_dry_active', 'on') or
+             (is_number(states('sensor.kitchen_humidity')) and
+              states('sensor.kitchen_humidity') | float <= 55) }}
+        timeout: "02:00:00"
+        continue_on_timeout: true
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.kitchen_dry_active
+
+  kitchen_cancel_dry:
+    alias: "Kitchen Climate: Stop Drying"
+    icon: mdi:water-off
+    mode: restart
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.kitchen_dry_active
+
+  kitchen_climate_cancel_boost:
+    alias: "Kitchen Climate: Cancel Boost"
+    icon: mdi:rocket-launch-outline
+    mode: restart
+    sequence:
+      - action: timer.cancel
+        target:
+          entity_id: timer.kitchen_climate_boost
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.kitchen_climate_boost
+
+  kitchen_actuator_apply:
+    alias: "Kitchen Auto Climate: Apply physical state (script)"
+    mode: restart
+    sequence:
+      - variables:
+          run_intent: "{{ states('input_number.kitchen_actuator_intent') | int(0) }}"
+      - variables:
+          controller_state: "{{ states('input_select.kitchen_auto_controller_state') }}"
+          direction: "{{ states('input_select.kitchen_auto_direction') }}"
+          base_low: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_low') | float(20) }}"
+          base_high: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_high') | float(24.5) }}"
+          manual_boost: "{{ is_state('input_boolean.kitchen_climate_boost', 'on') }}"
+          dry_active: "{{ is_state('input_boolean.kitchen_dry_active', 'on') }}"
+          virtual_climate_on: "{{ states('climate.kitchen_auto_climate') != 'off' }}"
+          low: "{{ base_low + 1.0 if manual_boost and direction == 'heat' else base_low }}"
+          high: "{{ base_high - 1.0 if manual_boost and direction == 'cool' else base_high }}"
+          actual_mode: "{{ states('climate.kitchen_ac') }}"
+          actual_target: "{{ state_attr('climate.kitchen_ac', 'temperature') | float(-999) }}"
+          actual_fan: "{{ state_attr('climate.kitchen_ac', 'fan_mode') or '' }}"
+          min_cycle_seconds: 300
+          now_ts: "{{ as_timestamp(now()) }}"
+          last_on_ts: >-
+            {{ as_timestamp(states('input_datetime.kitchen_ac_last_power_on'), 0)
+               if states('input_datetime.kitchen_ac_last_power_on') not in ['unknown','unavailable',''] else 0 }}
+          last_off_ts: >-
+            {{ as_timestamp(states('input_datetime.kitchen_ac_last_power_off'), 0)
+               if states('input_datetime.kitchen_ac_last_power_off') not in ['unknown','unavailable',''] else 0 }}
+          seconds_since_on: "{{ (now_ts - last_on_ts) | int if last_on_ts > 0 else 99999 }}"
+          seconds_since_off: "{{ (now_ts - last_off_ts) | int if last_off_ts > 0 else 99999 }}"
+          desired_mode: >-
+            {% if controller_state in ['boost','maintain'] %}{{ direction }}
+            {% elif dry_active %}dry
+            {% else %}off{% endif %}
+          desired_target: >-
+            {% if controller_state == 'boost' and direction == 'heat' %}28
+            {% elif controller_state == 'boost' and direction == 'cool' %}18
+            {% elif controller_state == 'maintain' and direction == 'heat' %}{{ [low + 1.0, 30] | min }}
+            {% elif controller_state == 'maintain' and direction == 'cool' %}{{ [high - 1.0, 10] | max }}
+            {% else %}-999{% endif %}
+          selected_fan: "{{ states('input_select.kitchen_fan_override') }}"
+          desired_fan: >-
+            {% set modes = state_attr('climate.kitchen_ac', 'fan_modes') or [] %}
+            {% set prefs = {
+              'high':['high','auto','medium','low','quiet'],
+              'medium':['medium','auto','high','low','quiet'],
+              'low':['low','quiet','medium','auto','high'],
+              'quiet':['quiet','low','medium','auto','high'],
+              'auto':['auto','high','medium','low','quiet']
+            } %}
+            {% set ns = namespace(v='') %}
+            {% for candidate in prefs.get(selected_fan, prefs['high']) %}
+              {% for available in modes %}
+                {% if ns.v == '' and available | lower == candidate %}{% set ns.v = available %}{% endif %}
+              {% endfor %}
+            {% endfor %}
+            {{ ns.v }}
+      - action: system_log.write
+        data:
+          level: debug
+          message: >-
+            KITCHEN_CLIMATE_DEBUG session=16f286 component=actuator_script
+            intent={{ run_intent }} desired_mode={{ desired_mode }}
+            actual_mode={{ actual_mode }} desired_fan={{ desired_fan }}
+            actual_fan={{ actual_fan }} deferred={{ states('input_select.kitchen_ac_deferred_action') }}
+      - if:
+          - condition: template
+            value_template: "{{ states('climate.kitchen_ac') in ['unavailable','unknown'] }}"
+        then:
+          - action: system_log.write
+            data:
+              level: warning
+              message: >-
+                KITCHEN_CLIMATE_DEBUG session=16f286 component=actuator_script
+                skip_unavailable kitchen_ac={{ states('climate.kitchen_ac') }}
+          - stop: "Sensibo entity unavailable — skip physical commands"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ (states('input_select.kitchen_ac_deferred_action') == 'stop' and desired_mode in ['heat','cool','dry']) or
+                 (states('input_select.kitchen_ac_deferred_action') == 'start' and desired_mode == 'off') or
+                 (states('input_select.kitchen_ac_deferred_action') == 'start' and actual_mode in ['heat','cool']) }}
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: timer.kitchen_ac_min_cycle_hold
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.kitchen_ac_deferred_action
+            data:
+              option: none
+          - action: system_log.write
+            data:
+              level: debug
+              message: >-
+                KITCHEN_CLIMATE_DEBUG session=16f286 component=actuator_script
+                cancel_superseded_defer
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states('input_select.kitchen_ac_deferred_action') != 'none' and
+                 ((desired_mode in ['heat','cool'] and states('input_select.kitchen_ac_deferred_action') == 'start' and actual_mode in ['heat','cool']) or
+                  (desired_mode == 'off' and states('input_select.kitchen_ac_deferred_action') == 'stop' and actual_mode == 'off') or
+                  (desired_mode == 'dry' and actual_mode == 'dry')) }}
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: timer.kitchen_ac_min_cycle_hold
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.kitchen_ac_deferred_action
+            data:
+              option: none
+      - choose:
+          - conditions: "{{ desired_mode in ['heat','cool'] }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ actual_mode == 'off' and seconds_since_off < min_cycle_seconds }}
+                then:
+                  - variables:
+                      remain: "{{ min_cycle_seconds - seconds_since_off }}"
+                      hold_h: "{{ (remain | int) // 3600 }}"
+                      hold_m: "{{ ((remain | int) % 3600) // 60 }}"
+                      hold_s: "{{ (remain | int) % 60 }}"
+                  - action: input_select.select_option
+                    target:
+                      entity_id: input_select.kitchen_ac_deferred_action
+                    data:
+                      option: start
+                  - action: timer.start
+                    target:
+                      entity_id: timer.kitchen_ac_min_cycle_hold
+                    data:
+                      duration: >-
+                        {{ '%02d:%02d:%02d' | format(hold_h | int, hold_m | int, hold_s | int) }}
+                  - action: system_log.write
+                    data:
+                      level: warning
+                      message: >-
+                        KITCHEN_CLIMATE_DEBUG session=16f286 component=actuator
+                        defer_start remain={{ remain }}
+                  - stop: "Compressor min cycle — deferred start"
+              - condition: template
+                value_template: >-
+                  {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.kitchen_auto_fan_active
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ actual_mode != desired_mode and
+                         states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+                then:
+                  - action: climate.set_hvac_mode
+                    target:
+                      entity_id: climate.kitchen_ac
+                    data:
+                      hvac_mode: "{{ desired_mode }}"
+                  - if:
+                      - condition: template
+                        value_template: "{{ actual_mode == 'off' }}"
+                    then:
+                      - action: input_datetime.set_datetime
+                        target:
+                          entity_id: input_datetime.kitchen_ac_last_power_on
+                        data:
+                          datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+                  - delay: "00:00:04"
+              - condition: template
+                value_template: >-
+                  {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+              - variables:
+                  actual_mode: "{{ states('climate.kitchen_ac') }}"
+                  actual_target: "{{ state_attr('climate.kitchen_ac', 'temperature') | float(-999) }}"
+                  actual_fan: "{{ state_attr('climate.kitchen_ac', 'fan_mode') or '' }}"
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and
+                         desired_target != -999 and (actual_target - desired_target) | abs > 0.1 }}
+                then:
+                  - action: climate.set_temperature
+                    target:
+                      entity_id: climate.kitchen_ac
+                    data:
+                      temperature: "{{ desired_target | float }}"
+                  - delay: "00:00:02"
+              - condition: template
+                value_template: >-
+                  {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+              - variables:
+                  actual_fan: "{{ state_attr('climate.kitchen_ac', 'fan_mode') or '' }}"
+                  fan_retry_target: "{{ desired_fan }}"
+              - repeat:
+                  count: 2
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: >-
+                            {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int and
+                               fan_retry_target != '' and
+                               (state_attr('climate.kitchen_ac', 'fan_mode') or '') | lower != fan_retry_target | lower }}
+                      then:
+                        - action: climate.set_fan_mode
+                          target:
+                            entity_id: climate.kitchen_ac
+                          data:
+                            fan_mode: "{{ fan_retry_target }}"
+                        - delay: "00:00:06"
+                        - variables:
+                            actual_fan: "{{ state_attr('climate.kitchen_ac', 'fan_mode') or '' }}"
+                            selected_fan: "{{ states('input_select.kitchen_fan_override') }}"
+                            fan_retry_target: >-
+                              {% set modes = state_attr('climate.kitchen_ac', 'fan_modes') or [] %}
+                              {% set prefs = {
+                                'high':['high','auto','medium','low','quiet'],
+                                'medium':['medium','auto','high','low','quiet'],
+                                'low':['low','quiet','medium','auto','high'],
+                                'quiet':['quiet','low','medium','auto','high'],
+                                'auto':['auto','high','medium','low','quiet']
+                              } %}
+                              {% set ns = namespace(v='') %}
+                              {% for candidate in prefs.get(selected_fan, prefs['high']) %}
+                                {% for available in modes %}
+                                  {% if ns.v == '' and available | lower == candidate %}{% set ns.v = available %}{% endif %}
+                                {% endfor %}
+                              {% endfor %}
+                              {{ ns.v }}
+          - conditions: "{{ desired_mode == 'dry' }}"
+            sequence:
+              - condition: template
+                value_template: >-
+                  {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.kitchen_auto_fan_active
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ actual_mode != 'dry' and
+                         states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+                then:
+                  - action: climate.set_hvac_mode
+                    target:
+                      entity_id: climate.kitchen_ac
+                    data:
+                      hvac_mode: dry
+        default:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ actual_mode != 'off' and seconds_since_on < min_cycle_seconds and virtual_climate_on }}
+            then:
+              - variables:
+                  remain: "{{ min_cycle_seconds - seconds_since_on }}"
+                  hold_h: "{{ (remain | int) // 3600 }}"
+                  hold_m: "{{ ((remain | int) % 3600) // 60 }}"
+                  hold_s: "{{ (remain | int) % 60 }}"
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.kitchen_ac_deferred_action
+                data:
+                  option: stop
+              - action: timer.start
+                target:
+                  entity_id: timer.kitchen_ac_min_cycle_hold
+                data:
+                  duration: >-
+                    {{ '%02d:%02d:%02d' | format(hold_h | int, hold_m | int, hold_s | int) }}
+              - action: system_log.write
+                data:
+                  level: warning
+                  message: >-
+                    KITCHEN_CLIMATE_DEBUG session=16f286 component=actuator
+                    defer_shutdown remain={{ remain }}
+              - stop: "Compressor min cycle — deferred shutdown"
+          - condition: template
+            value_template: >-
+              {{ states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.kitchen_auto_fan_active
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ actual_mode != 'off' and
+                     states('input_number.kitchen_actuator_intent') | int == run_intent | int }}
+            then:
+              - action: climate.turn_off
+                target:
+                  entity_id: climate.kitchen_ac
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.kitchen_ac_last_power_off
+                data:
+                  datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+
+  kitchen_actuator_resume_deferred:
+    alias: "Kitchen Auto Climate: Resume deferred actuator"
+    mode: single
+    sequence:
+      - if:
+          - condition: template
+            value_template: "{{ states('input_select.kitchen_ac_deferred_action') == 'none' }}"
+        then:
+          - stop: "No deferred actuator work"
+      - if:
+          - condition: state
+            entity_id: input_boolean.kitchen_climate_startup_complete
+            state: "off"
+        then:
+          - stop: "Startup guard active"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.kitchen_actuator_intent
+        data:
+          value: "{{ (states('input_number.kitchen_actuator_intent') | int(0) + 1) % 1000000 }}"
+      - action: script.kitchen_actuator_apply
+
+automation:
+  - id: kitchen_auto_climate_startup_guard
+    alias: "Kitchen Auto Climate: Release startup guard"
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - delay: "00:00:45"
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.kitchen_climate_startup_complete
+      - action: script.kitchen_actuator_resume_deferred
+
+  - id: kitchen_auto_climate_boost_lifecycle
+    alias: "Kitchen Auto Climate: Boost lifecycle"
+    mode: restart
+    triggers:
+      - trigger: homeassistant
+        event: start
+        id: startup
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.kitchen_climate_boost
+        id: finished
+      - trigger: state
+        entity_id: climate.kitchen_auto_climate
+        to: "off"
+        id: controller_off
+    actions:
+      - if:
+          - condition: trigger
+            id: startup
+        then:
+          - delay: "00:00:15"
+          - if:
+              - condition: template
+                value_template: "{{ states('timer.kitchen_climate_boost') != 'active' }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.kitchen_climate_boost
+        else:
+          - action: timer.cancel
+            target:
+              entity_id: timer.kitchen_climate_boost
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.kitchen_climate_boost
+
+  - id: kitchen_auto_climate_persist_targets
+    alias: "Kitchen Auto Climate: Persist comfort targets"
+    mode: restart
+    triggers:
+      - trigger: homeassistant
+        event: start
+        id: startup
+      - trigger: state
+        entity_id: climate.kitchen_auto_climate
+        attribute: target_temp_low
+        id: thermostat_low
+      - trigger: state
+        entity_id: climate.kitchen_auto_climate
+        attribute: target_temp_high
+        id: thermostat_high
+    actions:
+      - if:
+          - condition: trigger
+            id: startup
+        then:
+          - delay: "00:00:20"
+          - variables:
+              current_low: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_low') | float(20) }}"
+              current_high: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_high') | float(24.5) }}"
+              saved_low: "{{ states('input_number.kitchen_saved_target_low') | float(-999) }}"
+              saved_high: "{{ states('input_number.kitchen_saved_target_high') | float(-999) }}"
+          - choose:
+              - conditions:
+                  - condition: state
+                    entity_id: input_boolean.kitchen_targets_initialized
+                    state: "on"
+                  - condition: template
+                    value_template: "{{ saved_low != -999 and saved_high != -999 and saved_low < saved_high }}"
+                sequence:
+                  - action: climate.set_temperature
+                    target:
+                      entity_id: climate.kitchen_auto_climate
+                    data:
+                      target_temp_low: "{{ saved_low }}"
+                      target_temp_high: "{{ saved_high }}"
+            default:
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.kitchen_saved_target_low
+                data:
+                  value: "{{ current_low }}"
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.kitchen_saved_target_high
+                data:
+                  value: "{{ current_high }}"
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.kitchen_targets_initialized
+        else:
+          - choose:
+              - conditions: "{{ trigger.id in ['thermostat_low','thermostat_high'] }}"
+                sequence:
+                  - variables:
+                      low: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_low') | float(-999) }}"
+                      high: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_high') | float(-999) }}"
+                  - if:
+                      - condition: template
+                        value_template: "{{ low != -999 and high != -999 and low < high }}"
+                    then:
+                      - action: input_number.set_value
+                        target:
+                          entity_id: input_number.kitchen_saved_target_low
+                        data:
+                          value: "{{ low }}"
+                      - action: input_number.set_value
+                        target:
+                          entity_id: input_number.kitchen_saved_target_high
+                        data:
+                          value: "{{ high }}"
+
+  - id: kitchen_auto_climate_state_controller
+    alias: "Kitchen Auto Climate: State and fan controller"
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id:
+          - input_boolean.kitchen_auto_heat_demand
+          - input_boolean.kitchen_auto_cool_demand
+          - binary_sensor.kitchen_auto_heat_demand_debounced
+          - binary_sensor.kitchen_auto_cool_demand_debounced
+          - input_boolean.kitchen_fan_automatic
+          - input_boolean.kitchen_climate_boost
+          - timer.kitchen_climate_boost
+          - sensor.kitchen_control_temperature
+          - climate.kitchen_auto_climate
+          - input_number.kitchen_saved_target_low
+          - input_number.kitchen_saved_target_high
+        not_from:
+          - unknown
+          - unavailable
+        not_to:
+          - unknown
+          - unavailable
+        id: state_change
+    conditions:
+      - condition: state
+        entity_id: input_boolean.kitchen_climate_startup_complete
+        state: "on"
+      - condition: template
+        alias: Ignore entity creation and restoration
+        value_template: >-
+          {{ trigger.from_state is not none and trigger.to_state is not none }}
+    actions:
+      - variables:
+          t: "{{ states('sensor.kitchen_control_temperature') | float(-999) }}"
+          base_low: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_low') | float(20) }}"
+          base_high: "{{ state_attr('climate.kitchen_auto_climate', 'target_temp_high') | float(24.5) }}"
+          manual_boost: "{{ is_state('input_boolean.kitchen_climate_boost', 'on') }}"
+          current_state: "{{ states('input_select.kitchen_auto_controller_state') }}"
+          current_direction: "{{ states('input_select.kitchen_auto_direction') }}"
+          heat_demand: "{{ is_state('binary_sensor.kitchen_auto_heat_demand_debounced', 'on') }}"
+          cool_demand: "{{ is_state('binary_sensor.kitchen_auto_cool_demand_debounced', 'on') }}"
+          fan_automatic: "{{ is_state('input_boolean.kitchen_fan_automatic', 'on') }}"
+          desired_direction: >-
+            {% if heat_demand %}heat
+            {% elif cool_demand %}cool
+            {% elif current_direction in ['heat','cool'] %}{{ current_direction }}
+            {% elif t <= base_low + ((base_high-base_low)/2) %}heat
+            {% else %}cool{% endif %}
+          low: >-
+            {{ base_low + 1.0 if manual_boost and desired_direction == 'heat' else base_low }}
+          high: >-
+            {{ base_high - 1.0 if manual_boost and desired_direction == 'cool' else base_high }}
+          desired_state: >-
+            {% if states('climate.kitchen_auto_climate') == 'off' or t == -999 %}
+              off
+            {% elif heat_demand or cool_demand %}
+              boost
+            {% elif desired_direction == 'heat' %}
+              {% if current_state == 'idle' %}
+                {{ 'maintain' if t <= low else 'idle' }}
+              {% elif t >= low + 1.5 %}
+                idle
+              {% elif t <= low - 1.0 %}
+                boost
+              {% else %}
+                maintain
+              {% endif %}
+            {% else %}
+              {% if current_state == 'idle' %}
+                {{ 'maintain' if t >= high else 'idle' }}
+              {% elif t <= high - 1.5 %}
+                idle
+              {% elif t >= high + 1.0 %}
+                boost
+              {% else %}
+                maintain
+              {% endif %}
+            {% endif %}
+          desired_fan_stage: >-
+            {% if manual_boost and desired_state in ['boost','maintain'] %}
+              high
+            {% elif desired_state == 'boost' %}
+              high
+            {% elif desired_state == 'maintain' and desired_direction == 'heat' %}
+              {{ 'low' if t >= low + 1.0 else 'medium' }}
+            {% elif desired_state == 'maintain' and desired_direction == 'cool' %}
+              {{ 'low' if t <= high - 1.0 else 'medium' }}
+            {% else %}
+              off
+            {% endif %}
+          previous_fan_stage: "{{ states('input_select.kitchen_auto_fan_stage') }}"
+          apply_automatic_fan: >-
+            {{ fan_automatic or (manual_boost and desired_fan_stage == 'high') }}
+      - action: system_log.write
+        data:
+          level: debug
+          message: >-
+            KITCHEN_CLIMATE_DEBUG session=16f286 component=state_controller
+            t={{ t }} desired_state={{ desired_state }} desired_dir={{ desired_direction }}
+            heat_d={{ heat_demand }} cool_d={{ cool_demand }} fan_auto={{ fan_automatic }}
+      - if:
+          - condition: template
+            value_template: "{{ desired_direction != current_direction }}"
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.kitchen_auto_direction
+            data:
+              option: "{{ desired_direction }}"
+      - if:
+          - condition: template
+            value_template: "{{ desired_state != current_state }}"
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.kitchen_auto_controller_state
+            data:
+              option: "{{ desired_state }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ apply_automatic_fan and desired_fan_stage != previous_fan_stage }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.kitchen_auto_fan_stage
+            data:
+              option: "{{ desired_fan_stage }}"
+          - if:
+              - condition: template
+                value_template: "{{ desired_fan_stage in ['high','medium','low'] }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.kitchen_fan_override
+                data:
+                  option: "{{ desired_fan_stage }}"
+
+  - id: kitchen_auto_climate_actuator
+    alias: "Kitchen Auto Climate: Apply physical state"
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id:
+          - input_select.kitchen_auto_controller_state
+          - input_select.kitchen_auto_direction
+          - input_select.kitchen_fan_override
+          - input_boolean.kitchen_climate_boost
+          - input_boolean.kitchen_dry_active
+          - input_number.kitchen_saved_target_low
+          - input_number.kitchen_saved_target_high
+          - climate.kitchen_auto_climate
+        not_from:
+          - unknown
+          - unavailable
+        not_to:
+          - unknown
+          - unavailable
+        id: state_change
+      - trigger: template
+        value_template: >-
+          {% set s = states('input_select.kitchen_auto_controller_state') %}
+          {% if s not in ['boost','maintain'] %}false
+          {% else %}
+            {{ states('climate.kitchen_ac') != states('input_select.kitchen_auto_direction') }}
+          {% endif %}
+        for: "00:00:15"
+        id: mismatch_active
+      - trigger: template
+        value_template: >-
+          {% set s = states('input_select.kitchen_auto_controller_state') %}
+          {% set dry = is_state('input_boolean.kitchen_dry_active', 'on') %}
+          {% if s in ['boost','maintain'] %}false
+          {% elif dry %}
+            {{ states('climate.kitchen_ac') != 'dry' }}
+          {% else %}
+            {{ states('climate.kitchen_ac') != 'off' }}
+          {% endif %}
+        for: "00:00:45"
+        id: mismatch_idle
+    conditions:
+      - condition: state
+        entity_id: input_boolean.kitchen_climate_startup_complete
+        state: "on"
+      - condition: template
+        alias: Ignore entity creation and restoration
+        value_template: >-
+          {{ trigger.id in ['mismatch_active','mismatch_idle'] or
+             (trigger.from_state is not none and trigger.to_state is not none) }}
+    actions:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.kitchen_actuator_intent
+        data:
+          value: "{{ (states('input_number.kitchen_actuator_intent') | int(0) + 1) % 1000000 }}"
+      - action: script.kitchen_actuator_apply
+
+  - id: kitchen_auto_climate_deferred_reconcile
+    alias: "Kitchen Auto Climate: Deferred min-cycle reconcile"
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.kitchen_ac_min_cycle_hold
+        id: timer_done
+    conditions:
+      - condition: state
+        entity_id: input_boolean.kitchen_climate_startup_complete
+        state: "on"
+      - condition: template
+        value_template: "{{ states('input_select.kitchen_ac_deferred_action') != 'none' }}"
+    actions:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.kitchen_actuator_intent
+        data:
+          value: "{{ (states('input_number.kitchen_actuator_intent') | int(0) + 1) % 1000000 }}"
+      - action: script.kitchen_actuator_apply

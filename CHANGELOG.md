@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+## [0.6.2] - 2026-10-23
+
+### Added
+
+- Reference Home Assistant package `homeassistant/packages/kitchen_auto_climate.yaml` with kitchen controller/actuator fixes, diagnostics, and Vitest coverage in `homeassistant/lib/kitchen-climate-state-machine.ts` and `homeassistant/lib/kitchen-climate-actuator.ts`.
+- Actuator intent generation (`input_number.kitchen_actuator_intent`), deferred min-cycle timer (`timer.kitchen_ac_min_cycle_hold`), and `script.kitchen_actuator_apply` with latest-state reconciliation.
+- `homeassistant/README.md` and `homeassistant/DEPLOYMENT.md` for kitchen climate deploy and rollback.
+
 ## [0.6.1] - 2026-09-26
 
 ### Fixed

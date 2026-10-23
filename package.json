@@ -1,6 +1,6 @@
 {
   "name": "two-state-thermostat",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "description": "A dual-range Home Assistant Lovelace climate card with staged Boost and Maintain feedback",
   "type": "module",
   "keywords": [
@@ -26,6 +26,7 @@
     "lint": "eslint src test",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "generate:climate-packages": "node scripts/generate-climate-packages.mjs",
     "test:watch": "vitest",
     "format": "prettier --write ."
   },

@@ -1,0 +1,13 @@
+{
+  "room_id": "kitchen",
+  "display_name": "Kitchen",
+  "package_file": "kitchen_auto_climate.yaml",
+  "physical_climate": "climate.kitchen_ac",
+  "virtual_climate_unique_id": "kitchen_auto_climate",
+  "debug_log_prefix": "KITCHEN_CLIMATE_DEBUG session=16f286",
+  "control_temperature_sources": [
+    { "entity": "sensor.livingroom_soil_temperature", "label": "room_sensor_temperature" },
+    { "entity": "sensor.kitchen_temperature_feels_like", "label": "sensibo_feels_like_temperature" }
+  ],
+  "card_entity": "climate.kitchen_auto_climate"
+}

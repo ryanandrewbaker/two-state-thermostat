@@ -1,6 +1,21 @@
-# Kitchen Auto Climate (Home Assistant package)
+# Home Assistant climate packages
 
-Reference package for the **Two State Thermostat** card. Copy `packages/kitchen_auto_climate.yaml` into your Home Assistant `config/packages/` directory.
+Reference packages for the **Two State Thermostat** card.
+
+| Room | File | Source |
+|------|------|--------|
+| Kitchen | `packages/kitchen_auto_climate.yaml` | Hand-maintained (reference) |
+| Family Room | `packages/family_room_auto_climate.yaml` | Generated from Kitchen + `rooms/family_room.json` |
+
+Whole-house audit: `AUDIT.md`. Competing automations: `COMPETING_CONTROLS.md`.
+
+```bash
+npm run generate:climate-packages   # after editing homeassistant/rooms/*.json
+```
+
+Copy the relevant `packages/*_auto_climate.yaml` into HA `config/packages/`.
+
+## Kitchen package notes
 
 ## Actuator model
 

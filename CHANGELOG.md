@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-10-23
+
+### Added
+
+- Generated `family_room_auto_climate.yaml` (Kitchen v0.6.5 actuator parity), room configs, `npm run generate:climate-packages`, whole-house `homeassistant/AUDIT.md`, and package regression tests.
+
 ## [0.6.5] - 2026-10-23
 
 ### Fixed

@@ -8,6 +8,7 @@ import {
 
 const base = {
   climateOn: true,
+  virtualFanOnly: false,
   baseLow: 21,
   baseHigh: 24,
   manualBoost: false,
@@ -18,6 +19,18 @@ const base = {
 };
 
 describe("computeKitchenClimateController", () => {
+  it("holds controller idle during virtual fan_only (no heat/cool bands)", () => {
+    const result = computeKitchenClimateController({
+      ...base,
+      virtualFanOnly: true,
+      temperature: 22,
+      currentState: "maintain",
+      heatDemandActive: false,
+    });
+    expect(result.desiredState).toBe("idle");
+    expect(result.applyAutomaticFanStage).toBe(false);
+  });
+
   it("does not force idle when automatic fan control is disabled", () => {
     const result = computeKitchenClimateController({
       ...base,

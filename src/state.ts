@@ -508,7 +508,7 @@ export function getFanState(
       recommendedValue,
       displayLabel,
       sliderIndex: sliderIndex === -1 ? 0 : sliderIndex,
-      readOnly: isAuto || boostActive,
+      readOnly: boostActive,
       usesSimplifiedModel: false,
     };
   }
@@ -538,7 +538,7 @@ export function getFanState(
     recommendedValue: recommended?.state ?? null,
     displayLabel,
     sliderIndex: sliderIndex === -1 ? 0 : sliderIndex,
-    readOnly: isAuto || boostActive,
+    readOnly: boostActive,
     usesSimplifiedModel: true,
   };
 }

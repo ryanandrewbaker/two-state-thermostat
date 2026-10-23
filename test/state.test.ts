@@ -235,7 +235,7 @@ describe("fan state", () => {
     );
 
     expect(fan.isAuto).toBe(true);
-    expect(fan.readOnly).toBe(true);
+    expect(fan.readOnly).toBe(false);
     expect(fan.displayLabel).toBe("Auto · Medium");
   });
 

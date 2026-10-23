@@ -290,10 +290,15 @@ export class TwoStageThermostatCard extends LitElement {
 
   private async _handleFanSelect(event: CustomEvent<{ value: string }>) {
     if (!this.hass || !event.detail?.value) return;
-    if (buildCardViewState(this.hass, this._config).boost.active) return;
-    await this._withPending(() =>
-      setFanOverride(this.hass!, this._resolvedConfig(), event.detail.value),
-    );
+    const view = buildCardViewState(this.hass, this._config);
+    if (view.boost.active) return;
+    const resolved = this._resolvedConfig();
+    await this._withPending(async () => {
+      if (view.fan.isAuto && resolved.fan_auto_entity) {
+        await setFanAuto(this.hass!, resolved, false);
+      }
+      await setFanOverride(this.hass!, resolved, event.detail.value);
+    });
   }
 }
 

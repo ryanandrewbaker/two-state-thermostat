@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-10-23
+
+### Fixed
+
+- Kitchen HA package: map virtual `fan_only` to physical Sensibo fan HVAC, convergence guard to stop redundant climate commands, and reconcile throttling.
+- Card: fan speed slider selects manual speed and disables automatic fan in one gesture.
+
+### Added
+
+- Actuator diagnostics entities and command-sequence tests for converged physical state.
+
 ## [0.6.3] - 2026-10-23
 
 ### Fixed

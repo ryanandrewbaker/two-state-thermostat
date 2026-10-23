@@ -109,6 +109,35 @@ Regression tests: `test/kitchen-climate-actuator.test.ts` → describe **heat �
 - [ ] Logs: `KITCHEN_CLIMATE_DEBUG session=16f286` without rapid alternating on/off
 - [ ] Sensibo unavailable: log `skip_unavailable`; no command storm; recovery after available + state change
 
+## Production failure follow-up (2026-10-23)
+
+### Confirmed causes (evidence-based)
+
+| Symptom | Cause | Evidence |
+|--------|--------|----------|
+| Fan button ineffective | Card sets virtual `climate.kitchen_auto_climate` to `fan_only`; package actuator only mapped heat/cool/dry/off → physical idle/`turn_off` or heat/cool, never Sensibo `fan`/`fan_only`. | `src/services.ts` `buildFanOnlyCall`; baseline `desired_mode` had no `fan_only` branch; card `operatingState === "fan"` reads virtual HVAC only. |
+| Repeated beeps | Actuator issued multi-step sequences (HVAC + temp + **2× fan retry** with 6s delay) on every non-converged run; **mismatch** automations re-fired every 15–45s; virtual `fan_only` vs physical heat/off fight increased churn. | `script.kitchen_actuator_apply` `repeat` block; `kitchen_auto_climate_actuator` template mismatch triggers; no early **converged** stop. |
+
+### Fixes in this package revision
+
+- **Fan only:** State controller holds `idle` during virtual `fan_only`; actuator maps to first supported physical `fan` / `fan_only` HVAC mode and applies fan speed from `kitchen_fan_override`.
+- **Command storm:** Convergence guard (skip all services when mode/temp/fan already satisfied); **single** fan command per run; relaxed `fan_request_ok` (e.g. `high` accepts `auto`); mismatch reconcile **throttled** (≥25s between mismatch-driven applies); longer mismatch `for` delays.
+- **Observability:** `sensor.kitchen_ac_actuator_diagnostics`, `input_number.kitchen_ac_command_count`, `kitchen_ac_reconcile_attempts`, `input_text.kitchen_ac_last_command`, `input_datetime.kitchen_ac_last_apply`, structured `cid=` logs.
+- **Card:** Fan slider no longer read-only in Auto; selecting a speed turns off `kitchen_fan_automatic` then sets override.
+
+### Narrow deploy (operator)
+
+1. Backup live `packages/kitchen_auto_climate.yaml`.
+2. Copy repo package; **Check configuration**.
+3. **Restart HA** (new helpers: `input_text`, counters, `kitchen_ac_last_apply`).
+4. Hard-refresh Lovelace; HACS-update card if using fan-slider change.
+5. Verify: `sensor.kitchen_ac_actuator_diagnostics` → `fan_only_supported`; fan button; `kitchen_ac_command_count` stable when idle.
+6. **Traces:** Automations → `Kitchen Auto Climate: Apply physical state` → enable trace; filter logs `KITCHEN_CLIMATE_DEBUG` / `cid=`.
+
+### Rollback
+
+Restore `.bak` YAML, check config, restart. New helpers can remain (unused).
+
 ## Residual risks (accepted)
 
 - **In-flight API commands** cannot be recalled; a newer intent aborts the *script* but Sensibo may still apply an older HTTP command. Reconciliation relies on mismatch triggers + a fresh apply run.

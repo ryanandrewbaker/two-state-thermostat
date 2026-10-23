@@ -8,6 +8,7 @@ import {
   minCycleHoldSecondsFromTimestamps,
   effectiveFanDisplay,
   fanRetryStillRelevant,
+  isActuatorConverged,
   isKitchenAcControllable,
   planActuatorCommands,
   shouldCancelSupersededDefer,
@@ -34,6 +35,7 @@ function basePhysical(
     lastPowerOnEpoch: null,
     lastPowerOffEpoch: 1000,
     nowEpoch: 1100,
+    virtualFanOnly: false,
     ...overrides,
   };
 }
@@ -62,6 +64,7 @@ describe("stale queued intent", () => {
       controllerState: "maintain",
       direction: "heat",
       virtualClimateOn: true,
+      virtualFanOnly: false,
       dryActive: false,
       selectedFan: "medium",
       fanModes: ["medium", "high"],
@@ -88,6 +91,7 @@ describe("stale queued intent", () => {
       controllerState: "maintain",
       direction: "heat",
       virtualClimateOn: true,
+      virtualFanOnly: false,
       dryActive: false,
       selectedFan: "high",
       fanModes: ["high", "medium"],
@@ -132,6 +136,7 @@ describe("deferred min-cycle", () => {
       controllerState: "maintain",
       direction: "heat",
       virtualClimateOn: true,
+      virtualFanOnly: false,
       dryActive: false,
       selectedFan: "medium",
       fanModes: ["medium"],
@@ -184,6 +189,7 @@ describe("fan behaviour", () => {
   it("automatic fan off does not change HVAC state machine output", () => {
     const heating = computeKitchenClimateController({
       climateOn: true,
+      virtualFanOnly: false,
       temperature: 21.5,
       baseLow: 21,
       baseHigh: 24,
@@ -197,6 +203,7 @@ describe("fan behaviour", () => {
     const cooling = computeKitchenClimateController({
       ...{
         climateOn: true,
+        virtualFanOnly: false,
         baseLow: 21,
         baseHigh: 24,
         manualBoost: false,
@@ -256,6 +263,7 @@ describe("heat → idle → heat within min-cycle", () => {
       controllerState: "maintain",
       direction: "heat",
       virtualClimateOn: true,
+      virtualFanOnly: false,
       dryActive: false,
       selectedFan: "medium",
       fanModes: ["medium"],
@@ -343,6 +351,7 @@ describe("failure scenario simulations", () => {
       controllerState: "idle",
       direction: "heat",
       virtualClimateOn: false,
+      virtualFanOnly: false,
       dryActive: false,
       selectedFan: "low",
       fanModes: ["low"],
@@ -368,6 +377,7 @@ describe("failure scenario simulations", () => {
       controllerState: "maintain",
       direction: "heat",
       virtualClimateOn: true,
+      virtualFanOnly: false,
       dryActive: false,
       selectedFan: "high",
       fanModes: ["high", "medium", "low"],
@@ -386,6 +396,69 @@ describe("failure scenario simulations", () => {
     expect(sim.runIntent(r1)).toEqual([{ type: "noop" }]);
     const plan = sim.runIntent(r2);
     expect(plan.some((c) => c.type === "set_fan_mode")).toBe(true);
+  });
+});
+
+describe("virtual fan_only", () => {
+  it("plans physical fan HVAC when virtual thermostat is fan_only", () => {
+    const input = basePhysical({
+      controllerState: "idle",
+      virtualFanOnly: true,
+      virtualClimateOn: true,
+      actualMode: "off",
+      lastPowerOffEpoch: 100,
+      nowEpoch: 500,
+      selectedFan: "medium",
+      fanModes: ["auto", "medium", "high", "fan"],
+    });
+    const intent = computePhysicalIntent(input);
+    expect(intent.desiredMode).toBe("fan");
+    const cmds = planActuatorCommands(input, { runIntent: 1, currentIntent: 1 });
+    expect(cmds).toContainEqual({ type: "set_hvac_mode", mode: "fan" });
+  });
+});
+
+describe("service call sequences", () => {
+  it("emits no commands when physical state already matches desired", () => {
+    const input = basePhysical({
+      controllerState: "maintain",
+      actualMode: "heat",
+      actualTarget: 22,
+      actualFan: "medium",
+      selectedFan: "medium",
+      lastPowerOnEpoch: 5000,
+      nowEpoch: 5100,
+    });
+    expect(isActuatorConverged(input, computePhysicalIntent(input))).toBe(true);
+    expect(planActuatorCommands(input, { runIntent: 1, currentIntent: 1 })).toEqual([
+      { type: "noop" },
+    ]);
+  });
+
+  it("second apply after convergence issues no further HVAC or fan commands", () => {
+    const sim = new ActuatorSimulator({
+      controllerState: "maintain",
+      direction: "heat",
+      virtualClimateOn: true,
+      virtualFanOnly: false,
+      dryActive: false,
+      selectedFan: "medium",
+      fanModes: ["medium", "high"],
+      baseLow: 21,
+      baseHigh: 24,
+      manualBoost: false,
+      actualMode: "heat",
+      actualTarget: 22,
+      actualFan: "medium",
+      lastPowerOnEpoch: 5000,
+      lastPowerOffEpoch: null,
+    });
+    const r1 = sim.bumpIntent(6000);
+    const first = sim.applyScriptRun(r1);
+    expect(first.filter((c) => c.type !== "noop")).toHaveLength(0);
+    const r2 = sim.bumpIntent(6001);
+    const second = sim.applyScriptRun(r2);
+    expect(second.filter((c) => c.type !== "noop")).toHaveLength(0);
   });
 });
 

@@ -9,7 +9,7 @@ import {
   type Direction,
 } from "./kitchen-climate-state-machine";
 
-export type PhysicalHvacMode = "off" | "heat" | "cool" | "dry";
+export type PhysicalHvacMode = "off" | "heat" | "cool" | "dry" | "fan" | "fan_only";
 export type DeferredAction = "none" | "start" | "stop";
 
 export const MIN_CYCLE_SECONDS = 300;
@@ -18,6 +18,7 @@ export interface ActuatorInputs {
   controllerState: ControllerState | "off";
   direction: Direction;
   virtualClimateOn: boolean;
+  virtualFanOnly: boolean;
   dryActive: boolean;
   selectedFan: string;
   fanModes: string[];
@@ -38,6 +39,53 @@ export interface PhysicalIntent {
   desiredFan: string;
 }
 
+/** First supported Sensibo HVAC mode for card `fan_only` (often `fan`, sometimes `fan_only`). */
+export function resolvePhysicalFanHvacMode(availableModes: string[]): PhysicalHvacMode | null {
+  const order: PhysicalHvacMode[] = ["fan", "fan_only"];
+  const normalized = availableModes.map((m) => m.toLowerCase());
+  for (const candidate of order) {
+    const index = normalized.indexOf(candidate);
+    if (index !== -1) {
+      return availableModes[index].toLowerCase() as PhysicalHvacMode;
+    }
+  }
+  return null;
+}
+
+export function physicalFanModesMatch(
+  desired: PhysicalHvacMode,
+  actual: PhysicalHvacMode,
+): boolean {
+  if (desired === actual) return true;
+  if (
+    (desired === "fan" || desired === "fan_only") &&
+    (actual === "fan" || actual === "fan_only")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function fanRequestSatisfied(
+  selectedFan: string,
+  actualFan: string,
+  availableModes: string[],
+): boolean {
+  if (!actualFan) return false;
+  const desired = mapSelectedFanToSensibo(selectedFan, availableModes);
+  if (!desired) return true;
+  if (actualFan.toLowerCase() === desired.toLowerCase()) return true;
+  const prefs: Record<string, string[]> = {
+    high: ["high", "auto"],
+    medium: ["medium", "auto"],
+    low: ["low", "quiet"],
+    quiet: ["quiet", "low"],
+    auto: ["auto", "high", "medium", "low"],
+  };
+  const acceptable = prefs[selectedFan.toLowerCase()] ?? [desired.toLowerCase()];
+  return acceptable.includes(actualFan.toLowerCase());
+}
+
 export function computePhysicalIntent(input: ActuatorInputs): PhysicalIntent {
   const { controllerState, direction, dryActive, manualBoost, baseLow, baseHigh } =
     input;
@@ -49,6 +97,8 @@ export function computePhysicalIntent(input: ActuatorInputs): PhysicalIntent {
     desiredMode = direction;
   } else if (dryActive) {
     desiredMode = "dry";
+  } else if (input.virtualFanOnly && input.virtualClimateOn) {
+    desiredMode = resolvePhysicalFanHvacMode(input.fanModes) ?? "off";
   } else {
     desiredMode = "off";
   }
@@ -65,11 +115,48 @@ export function computePhysicalIntent(input: ActuatorInputs): PhysicalIntent {
   }
 
   const desiredFan =
-    desiredMode === "heat" || desiredMode === "cool"
+    desiredMode === "heat" ||
+    desiredMode === "cool" ||
+    desiredMode === "fan" ||
+    desiredMode === "fan_only"
       ? mapSelectedFanToSensibo(input.selectedFan, input.fanModes)
       : "";
 
   return { desiredMode, desiredTarget, desiredFan };
+}
+
+export function isActuatorConverged(
+  input: ActuatorInputs,
+  intent: PhysicalIntent,
+): boolean {
+  if (intent.desiredMode === "off") {
+    return input.actualMode === "off";
+  }
+  const modeMatches =
+    intent.desiredMode === input.actualMode ||
+    physicalFanModesMatch(intent.desiredMode, input.actualMode);
+  if (!modeMatches) return false;
+
+  if (
+    (intent.desiredMode === "heat" || intent.desiredMode === "cool") &&
+    intent.desiredTarget !== null &&
+    Math.abs(input.actualTarget - intent.desiredTarget) > 0.1
+  ) {
+    return false;
+  }
+
+  if (
+    (intent.desiredMode === "heat" ||
+      intent.desiredMode === "cool" ||
+      intent.desiredMode === "fan" ||
+      intent.desiredMode === "fan_only") &&
+    intent.desiredFan !== "" &&
+    !fanRequestSatisfied(input.selectedFan, input.actualFan, input.fanModes)
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 export function secondsSince(
@@ -89,7 +176,12 @@ export function shouldDeferPhysicalStart(
   intent: PhysicalIntent,
   minCycleSeconds = MIN_CYCLE_SECONDS,
 ): boolean {
-  if (intent.desiredMode !== "heat" && intent.desiredMode !== "cool") {
+  if (
+    intent.desiredMode !== "heat" &&
+    intent.desiredMode !== "cool" &&
+    intent.desiredMode !== "fan" &&
+    intent.desiredMode !== "fan_only"
+  ) {
     return false;
   }
   if (input.actualMode !== "off") return false;
@@ -139,7 +231,7 @@ export function deferredHoldSeconds(
 }
 
 export type ActuatorCommand =
-  | { type: "set_hvac_mode"; mode: "heat" | "cool" | "dry" }
+  | { type: "set_hvac_mode"; mode: "heat" | "cool" | "dry" | "fan" | "fan_only" }
   | { type: "set_temperature"; temperature: number }
   | { type: "set_fan_mode"; fanMode: string }
   | { type: "turn_off" }
@@ -165,6 +257,10 @@ export function planActuatorCommands(
   }
 
   const intent = computePhysicalIntent(input);
+  if (isActuatorConverged(input, intent)) {
+    return [{ type: "noop" }];
+  }
+
   const commands: ActuatorCommand[] = [];
 
   if (intent.desiredMode === "heat" || intent.desiredMode === "cool") {
@@ -188,7 +284,27 @@ export function planActuatorCommands(
 
     if (
       intent.desiredFan !== "" &&
-      input.actualFan.toLowerCase() !== intent.desiredFan.toLowerCase()
+      !fanRequestSatisfied(input.selectedFan, input.actualFan, input.fanModes)
+    ) {
+      commands.push({ type: "set_fan_mode", fanMode: intent.desiredFan });
+    }
+    return commands;
+  }
+
+  if (intent.desiredMode === "fan" || intent.desiredMode === "fan_only") {
+    if (shouldDeferPhysicalStart(input, intent)) {
+      const hold = deferredHoldSeconds(input, "start");
+      if (hold !== null) {
+        return [{ type: "defer", action: "start", holdSeconds: hold }];
+      }
+    }
+
+    if (!physicalFanModesMatch(intent.desiredMode, input.actualMode)) {
+      commands.push({ type: "set_hvac_mode", mode: intent.desiredMode });
+    }
+    if (
+      intent.desiredFan !== "" &&
+      !fanRequestSatisfied(input.selectedFan, input.actualFan, input.fanModes)
     ) {
       commands.push({ type: "set_fan_mode", fanMode: intent.desiredFan });
     }
@@ -228,14 +344,21 @@ export function shouldCancelSupersededDefer(
   if (deferred === "none") return false;
   if (
     deferred === "stop" &&
-    (desiredMode === "heat" || desiredMode === "cool" || desiredMode === "dry")
+    (desiredMode === "heat" ||
+      desiredMode === "cool" ||
+      desiredMode === "dry" ||
+      desiredMode === "fan" ||
+      desiredMode === "fan_only")
   ) {
     return true;
   }
   if (deferred === "start" && desiredMode === "off") return true;
   if (
     deferred === "start" &&
-    (actualMode === "heat" || actualMode === "cool")
+    (actualMode === "heat" ||
+      actualMode === "cool" ||
+      actualMode === "fan" ||
+      actualMode === "fan_only")
   ) {
     return true;
   }

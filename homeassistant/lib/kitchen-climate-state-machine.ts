@@ -9,6 +9,8 @@ export type Direction = "heat" | "cool";
 
 export interface StateMachineInput {
   climateOn: boolean;
+  /** Virtual thermostat `fan_only` — physical fan circulation, not heat/cool bands. */
+  virtualFanOnly: boolean;
   temperature: number | null;
   baseLow: number;
   baseHigh: number;
@@ -34,6 +36,19 @@ function midpoint(low: number, high: number): number {
 export function computeKitchenClimateController(
   input: StateMachineInput,
 ): StateMachineOutput {
+  if (input.virtualFanOnly && input.climateOn) {
+    const direction =
+      input.currentDirection === "heat" || input.currentDirection === "cool"
+        ? input.currentDirection
+        : "heat";
+    return {
+      desiredDirection: direction,
+      desiredState: "idle",
+      desiredFanStage: "off",
+      applyAutomaticFanStage: false,
+    };
+  }
+
   const t = input.temperature;
   const baseLow = input.baseLow;
   const baseHigh = input.baseHigh;

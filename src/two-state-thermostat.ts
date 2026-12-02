@@ -269,9 +269,7 @@ export class TwoStageThermostatCard extends LitElement {
       }
       await setFanOnlyMode(this.hass!, resolved, enabling);
       if (enabling && resolved.fan_override_entity) {
-        const speed = view.fan.isAuto
-          ? AUTO_FAN_OPTION_VALUE
-          : view.fan.manualValue;
+        const speed = view.fan.isAuto ? AUTO_FAN_OPTION_VALUE : view.fan.manualValue;
         if (speed) {
           await setFanOverride(this.hass!, resolved, speed);
         }

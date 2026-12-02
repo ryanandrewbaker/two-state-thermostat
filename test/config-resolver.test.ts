@@ -276,6 +276,25 @@ describe("resolveCardConfig", () => {
     );
   });
 
+  it("infers shutoff timer entities from climate id when scripts are not in state", () => {
+    const resolved = resolveCardConfig(
+      makeHass({
+        "climate.family_room_auto_climate": makeClimate(),
+      }),
+      {
+        type: "custom:two-state-thermostat",
+        entity: "climate.family_room_auto_climate",
+      },
+    );
+
+    expect(resolved.shutoff_confirm_script_entity).toBe(
+      "script.family_room_climate_shutoff_confirm",
+    );
+    expect(resolved.shutoff_expires_entity).toBe(
+      "input_datetime.family_room_climate_shutoff_expires",
+    );
+  });
+
   it("uses defaults for optional settings", () => {
     const resolved = resolveCardConfig(hass, {
       type: "custom:two-state-thermostat",

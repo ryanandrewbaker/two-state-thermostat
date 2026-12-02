@@ -232,11 +232,22 @@ function pickEntityId(
   explicit: string | undefined,
   fromAttributes: string | undefined,
   fromNaming: string | undefined,
+  fromConvention?: string | undefined,
 ): string | undefined {
   if (explicit?.trim()) return explicit.trim();
   if (fromAttributes) return fromAttributes;
   if (fromNaming) return fromNaming;
+  if (fromConvention) return fromConvention;
   return undefined;
+}
+
+function inferEntityIdByConvention(
+  climateEntityId: string,
+  key: keyof EntityDiscoveryKeys,
+): string | undefined {
+  const base = deriveBaseFromClimateEntity(climateEntityId);
+  if (!base) return undefined;
+  return NAMING_PATTERNS[key](base);
 }
 
 function pickValue<T>(
@@ -325,21 +336,25 @@ export function resolveCardConfig(
       rawConfig.shutoff_confirm_script_entity,
       fromAttributes.shutoff_confirm_script_entity,
       fromNaming.shutoff_confirm_script_entity,
+      inferEntityIdByConvention(entity, "shutoff_confirm_script_entity"),
     ),
     shutoff_cancel_script_entity: pickEntityId(
       rawConfig.shutoff_cancel_script_entity,
       fromAttributes.shutoff_cancel_script_entity,
       fromNaming.shutoff_cancel_script_entity,
+      inferEntityIdByConvention(entity, "shutoff_cancel_script_entity"),
     ),
     shutoff_expires_entity: pickEntityId(
       rawConfig.shutoff_expires_entity,
       fromAttributes.shutoff_expires_entity,
       fromNaming.shutoff_expires_entity,
+      inferEntityIdByConvention(entity, "shutoff_expires_entity"),
     ),
     shutoff_expires_epoch_entity: pickEntityId(
       rawConfig.shutoff_expires_epoch_entity,
       fromAttributes.shutoff_expires_epoch_entity,
       fromNaming.shutoff_expires_epoch_entity,
+      inferEntityIdByConvention(entity, "shutoff_expires_epoch_entity"),
     ),
     dry_entity: pickEntityId(
       rawConfig.dry_entity,

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-02
+
+### Fixed
+
+- Shutoff timer button: infer confirm/cancel/expiry entity IDs from the climate entity name when companion entities are not yet in HA state, and surface a warning when the room package backend is still missing.
+
 ## [0.7.0] - 2026-12-02
 
 ### Added

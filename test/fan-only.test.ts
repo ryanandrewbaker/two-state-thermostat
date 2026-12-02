@@ -220,7 +220,52 @@ describe("fan only mode", () => {
           hvac_mode: "fan_only",
         },
       },
+      {
+        domain: "input_select",
+        service: "select_option",
+        data: {
+          entity_id: "input_select.family_room_fan_override",
+          option: "auto",
+        },
+      },
     ]);
+    card.remove();
+  });
+
+  it("re-applies manual fan override when starting fan only", async () => {
+    const hass = makeHass("heat_cool", {
+      "input_boolean.family_room_fan_automatic": {
+        entity_id: "input_boolean.family_room_fan_automatic",
+        state: "off",
+        attributes: {},
+      },
+      "input_select.family_room_fan_override": {
+        entity_id: "input_select.family_room_fan_override",
+        state: "high",
+        attributes: { options: ["quiet", "low", "medium", "high", "auto"] },
+      },
+    });
+    const calls: Array<{
+      domain: string;
+      service: string;
+      data?: Record<string, unknown>;
+    }> = [];
+    hass.callService = async (domain, service, data) => {
+      calls.push({ domain, service, data });
+    };
+
+    const { card, fan } = await renderCard(hass);
+    fan?.shadowRoot?.querySelector("button")?.click();
+    await flush();
+
+    expect(calls[1]).toEqual({
+      domain: "input_select",
+      service: "select_option",
+      data: {
+        entity_id: "input_select.family_room_fan_override",
+        option: "high",
+      },
+    });
     card.remove();
   });
 
@@ -276,6 +321,7 @@ describe("fan only mode", () => {
     expect(calls.map((call) => call.data?.entity_id)).toEqual([
       "script.family_room_climate_cancel_boost",
       "climate.family_room_auto_climate",
+      "input_select.family_room_fan_override",
     ]);
     expect(calls[1]?.data?.hvac_mode).toBe("fan_only");
     expect(calls.some((call) => call.service === "set_fan_mode")).toBe(false);

@@ -43,7 +43,7 @@ export function evaluateFanConfirmation(
   const df = desiredMapped.toLowerCase();
   const sf = selectedFan.toLowerCase();
 
-  if (af === df || af === sf) {
+  if (af === df) {
     return { status: "exact", converged: true, shouldCommand: false };
   }
 

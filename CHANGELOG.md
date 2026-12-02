@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-02
+
+### Fixed
+
+- Actuator fan convergence: match physical fan speed against mapped `desired_fan` only (not profile alias), and do not treat unmapped fan targets as converged during `fan` / `fan_only`.
+- Fan-only button re-selects the current manual or auto fan profile so the package actuator run is triggered.
+
 ## [0.6.7] - 2026-12-02
 
 ### Fixed

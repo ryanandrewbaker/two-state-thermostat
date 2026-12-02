@@ -38,6 +38,12 @@ describe("evaluateFanConfirmation (YAML parity)", () => {
     expect(evaln.converged).toBe(true);
     expect(evaln.shouldCommand).toBe(false);
   });
+
+  it("manual high does not converge on profile alone when mapped speed differs", () => {
+    const evaln = evaluateFanConfirmation("high", "high", "auto");
+    expect(evaln.converged).toBe(false);
+    expect(evaln.shouldCommand).toBe(true);
+  });
 });
 
 describe("evaluatePhysicalConverged (YAML physical_converged if)", () => {

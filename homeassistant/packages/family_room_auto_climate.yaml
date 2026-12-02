@@ -610,9 +610,11 @@ script:
               {% else %}
                 {% set mode_ok = actual_mode == desired_mode %}
               {% endif %}
-              {% if desired_fan == '' %}
+              {% if desired_mode in ['fan','fan_only'] and desired_fan == '' %}
+                {% set fan_ok = false %}
+              {% elif desired_fan == '' %}
                 {% set fan_ok = true %}
-              {% elif af == df or af == sf %}
+              {% elif af == df %}
                 {% set fan_ok = true %}
               {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}
                 {% set fan_ok = true %}
@@ -777,7 +779,7 @@ script:
                       {% set sf = selected_fan | lower %}
                       {% if desired_fan == '' %}
                         {% set should_fan = false %}
-                      {% elif af == df or af == sf %}
+                      {% elif af == df %}
                         {% set should_fan = false %}
                       {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}
                         {% set should_fan = false %}
@@ -833,7 +835,7 @@ script:
                       {% set sf = selected_fan | lower %}
                       {% if desired_fan == '' %}
                         {% set should_fan = false %}
-                      {% elif af == df or af == sf %}
+                      {% elif af == df %}
                         {% set should_fan = false %}
                       {% elif sf == 'auto' and af in ['auto','high','medium','low','quiet'] %}
                         {% set should_fan = false %}

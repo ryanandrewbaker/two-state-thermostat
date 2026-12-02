@@ -8,6 +8,7 @@ import "./components/fan-slider";
 import "./components/power-button";
 import { isCompatibleClimateEntity } from "./config";
 import {
+  AUTO_FAN_OPTION_VALUE,
   CARD_ELEMENT,
   CARD_NAME,
   CARD_TYPE,
@@ -267,6 +268,14 @@ export class TwoStageThermostatCard extends LitElement {
         await cancelBoost(this.hass!, resolved);
       }
       await setFanOnlyMode(this.hass!, resolved, enabling);
+      if (enabling && resolved.fan_override_entity) {
+        const speed = view.fan.isAuto
+          ? AUTO_FAN_OPTION_VALUE
+          : view.fan.manualValue;
+        if (speed) {
+          await setFanOverride(this.hass!, resolved, speed);
+        }
+      }
     });
   }
 

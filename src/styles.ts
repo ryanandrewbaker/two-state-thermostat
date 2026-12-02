@@ -148,6 +148,45 @@ export const cardStyles = css`
     display: block;
   }
 
+  .timer-button svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+
+  .timer-button.active {
+    border-color: color-mix(in srgb, var(--primary-color, #03a9f4) 70%, transparent);
+    background: color-mix(in srgb, var(--primary-color, #03a9f4) 22%, transparent);
+    color: var(--primary-color, #03a9f4);
+  }
+
+  .dial-wrap.fan .timer-button.active {
+    border-color: color-mix(in srgb, var(--fan-color, #4db6ac) 70%, transparent);
+    background: color-mix(in srgb, var(--fan-color, #4db6ac) 22%, transparent);
+    color: var(--fan-color, #4db6ac);
+  }
+
+  .shutoff-countdown {
+    margin-top: 0.35rem;
+    text-align: center;
+    font-size: 0.82rem;
+    color: var(--primary-text-color);
+    border: 1px solid color-mix(in srgb, var(--primary-color, #03a9f4) 55%, transparent);
+    border-radius: 999px;
+    padding: 0.35rem 0.75rem;
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+  }
+
+  .shutoff-countdown svg {
+    width: 14px;
+    height: 14px;
+    opacity: 0.9;
+  }
+
   .boost-button {
     min-width: auto;
     border-radius: 999px;

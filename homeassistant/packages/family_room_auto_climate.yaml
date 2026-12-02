@@ -49,6 +49,11 @@ timer:
     duration: "00:30:00"
     restore: true
 
+  family_room_climate_shutoff:
+    name: Family Room Climate Shutoff
+    duration: "00:05:00"
+    restore: true
+
   family_room_ac_min_cycle_hold:
     name: Family Room AC Min Cycle Hold
     duration: "00:05:00"
@@ -67,6 +72,11 @@ input_datetime:
 
   family_room_ac_last_apply:
     name: Family Room AC Last Actuator Apply
+    has_date: true
+    has_time: true
+
+  family_room_climate_shutoff_expires:
+    name: Family Room Climate Shutoff Expires
     has_date: true
     has_time: true
 
@@ -98,6 +108,13 @@ input_number:
     name: Family Room AC Physical Command Count
     min: 0
     max: 9999999
+    step: 1
+    mode: box
+
+  family_room_climate_shutoff_expires_epoch:
+    name: Family Room Climate Shutoff Expires Epoch
+    min: 0
+    max: 9999999999
     step: 1
     mode: box
 
@@ -496,6 +513,221 @@ script:
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.family_room_climate_boost
+
+  family_room_climate_shutoff_lifecycle:
+    alias: "Family Room Climate: Shutoff timer lifecycle"
+    icon: mdi:timer-cog-outline
+    mode: queued
+    max: 10
+    fields:
+      operation:
+        required: true
+        selector:
+          select:
+            options:
+              - confirm
+              - cancel
+              - execute
+              - startup_reconcile
+      duration_minutes:
+        required: false
+        selector:
+          number:
+            min: 5
+            max: 480
+            step: 5
+            unit_of_measurement: min
+            mode: box
+    sequence:
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ operation == 'confirm' }}"
+            sequence:
+              - variables:
+                  minutes: "{{ duration_minutes | int(0) }}"
+              - condition: template
+                value_template: "{{ minutes >= 5 and minutes <= 480 }}"
+              - condition: template
+                value_template: >-
+                  {% set c = states('climate.family_room_auto_climate') %}
+                  {{ c not in ['unknown', 'unavailable']
+                     and (c != 'off' or is_state('input_boolean.family_room_dry_active', 'on')) }}
+              - variables:
+                  expires_epoch: "{{ (as_timestamp(now()) + (minutes * 60)) | int }}"
+                  duration_str: >-
+                    {% set h = minutes // 60 %}
+                    {% set m = minutes % 60 %}
+                    {{ '%02d:%02d:%02d' | format(h, m, 0) }}
+                  expires_at: >-
+                    {{ expires_epoch | timestamp_custom('%Y-%m-%d %H:%M:%S', true) }}
+              - action: timer.cancel
+                target:
+                  entity_id: timer.family_room_climate_shutoff
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.family_room_climate_shutoff_expires_epoch
+                data:
+                  value: "{{ expires_epoch }}"
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.family_room_climate_shutoff_expires
+                data:
+                  datetime: "{{ expires_at }}"
+              - action: timer.start
+                target:
+                  entity_id: timer.family_room_climate_shutoff
+                data:
+                  duration: "{{ duration_str }}"
+
+          - conditions:
+              - condition: template
+                value_template: "{{ operation == 'cancel' }}"
+            sequence:
+              - action: timer.cancel
+                target:
+                  entity_id: timer.family_room_climate_shutoff
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.family_room_climate_shutoff_expires_epoch
+                data:
+                  value: 0
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.family_room_climate_shutoff_expires
+                data:
+                  datetime: "1970-01-01 00:00:00"
+
+          - conditions:
+              - condition: template
+                value_template: "{{ operation == 'execute' }}"
+            sequence:
+              - variables:
+                  expires_ts: >-
+                    {% set ep = states('input_number.family_room_climate_shutoff_expires_epoch') | int(0) %}
+                    {% if ep > 0 %}{{ ep }}
+                    {% else %}
+                    {% set raw = states('input_datetime.family_room_climate_shutoff_expires') %}
+                    {{ as_timestamp(raw) if raw not in ['unknown','unavailable','','1970-01-01 00:00:00'] else 0 }}
+                    {% endif %}
+                  now_ts: "{{ as_timestamp(now()) }}"
+              - condition: template
+                value_template: "{{ expires_ts > 0 and expires_ts <= now_ts + 5 }}"
+              - action: script.turn_on
+                target:
+                  entity_id: script.family_room_cancel_dry
+              - variables:
+                  expires_ts: >-
+                    {% set ep = states('input_number.family_room_climate_shutoff_expires_epoch') | int(0) %}
+                    {% if ep > 0 %}{{ ep }}
+                    {% else %}
+                    {% set raw = states('input_datetime.family_room_climate_shutoff_expires') %}
+                    {{ as_timestamp(raw) if raw not in ['unknown','unavailable','','1970-01-01 00:00:00'] else 0 }}
+                    {% endif %}
+                  now_ts: "{{ as_timestamp(now()) }}"
+              - condition: template
+                value_template: "{{ expires_ts > 0 and expires_ts <= now_ts + 5 }}"
+              - action: climate.set_hvac_mode
+                target:
+                  entity_id: climate.family_room_auto_climate
+                data:
+                  hvac_mode: "off"
+              - action: timer.cancel
+                target:
+                  entity_id: timer.family_room_climate_shutoff
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.family_room_climate_shutoff_expires_epoch
+                data:
+                  value: 0
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.family_room_climate_shutoff_expires
+                data:
+                  datetime: "1970-01-01 00:00:00"
+
+          - conditions:
+              - condition: template
+                value_template: "{{ operation == 'startup_reconcile' }}"
+            sequence:
+              - variables:
+                  expires_ts: >-
+                    {% set ep = states('input_number.family_room_climate_shutoff_expires_epoch') | int(0) %}
+                    {% if ep > 0 %}{{ ep }}
+                    {% else %}
+                    {% set raw = states('input_datetime.family_room_climate_shutoff_expires') %}
+                    {{ as_timestamp(raw) if raw not in ['unknown','unavailable','','1970-01-01 00:00:00'] else 0 }}
+                    {% endif %}
+                  now_ts: "{{ as_timestamp(now()) }}"
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ expires_ts > 0 and expires_ts <= now_ts }}"
+                    sequence:
+                      - action: script.turn_on
+                        target:
+                          entity_id: script.family_room_climate_shutoff_lifecycle
+                        data:
+                          operation: execute
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ expires_ts > now_ts }}"
+                    sequence:
+                      - variables:
+                          remain: "{{ (expires_ts - now_ts) | int }}"
+                          hold_h: "{{ (remain // 3600) | int }}"
+                          hold_m: "{{ ((remain % 3600) // 60) | int }}"
+                          hold_s: "{{ (remain % 60) | int }}"
+                      - action: timer.start
+                        target:
+                          entity_id: timer.family_room_climate_shutoff
+                        data:
+                          duration: >-
+                            {{ '%02d:%02d:%02d' | format(hold_h, hold_m, hold_s) }}
+
+  family_room_climate_shutoff_confirm:
+    alias: "Family Room Climate: Confirm shutoff timer"
+    icon: mdi:timer-outline
+    mode: restart
+    fields:
+      duration_minutes:
+        required: true
+        selector:
+          number:
+            min: 5
+            max: 480
+            step: 5
+            unit_of_measurement: min
+            mode: box
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.family_room_climate_shutoff_lifecycle
+        data:
+          operation: confirm
+          duration_minutes: "{{ duration_minutes | int(0) }}"
+
+  family_room_climate_shutoff_cancel:
+    alias: "Family Room Climate: Cancel shutoff timer"
+    icon: mdi:timer-off-outline
+    mode: restart
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.family_room_climate_shutoff_lifecycle
+        data:
+          operation: cancel
+
+  family_room_climate_shutoff_execute:
+    alias: "Family Room Climate: Shutoff timer expired"
+    icon: mdi:timer-remove-outline
+    mode: single
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.family_room_climate_shutoff_lifecycle
+        data:
+          operation: execute
 
   family_room_ac_record_physical_command:
     alias: "Family Room AC: Record physical command"
@@ -965,6 +1197,53 @@ automation:
         target:
           entity_id: input_boolean.family_room_climate_startup_complete
       - action: script.family_room_actuator_resume_deferred
+
+  - id: family_room_climate_shutoff_expiry
+    alias: "Family Room Auto Climate: Shutoff timer expiry"
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.family_room_climate_shutoff
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.family_room_climate_shutoff_execute
+
+  - id: family_room_climate_shutoff_cancel_on_off
+    alias: "Family Room Auto Climate: Cancel shutoff on power off"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: climate.family_room_auto_climate
+        to: "off"
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.family_room_climate_shutoff_cancel
+
+  - id: family_room_climate_shutoff_startup_reconcile
+    alias: "Family Room Auto Climate: Shutoff timer startup reconcile"
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - wait_template: >-
+          {{ is_state('input_boolean.family_room_climate_startup_complete', 'on') }}
+        timeout: "00:03:00"
+        continue_on_timeout: true
+      - wait_template: >-
+          {{ states('input_datetime.family_room_climate_shutoff_expires') not in ['unknown', 'unavailable']
+             and states('input_number.family_room_climate_shutoff_expires_epoch') not in ['unknown', 'unavailable'] }}
+        timeout: "00:02:00"
+        continue_on_timeout: false
+      - action: script.turn_on
+        target:
+          entity_id: script.family_room_climate_shutoff_lifecycle
+        data:
+          operation: startup_reconcile
 
   - id: family_room_auto_climate_boost_lifecycle
     alias: "Family Room Auto Climate: Boost lifecycle"

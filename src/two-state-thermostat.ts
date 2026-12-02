@@ -6,6 +6,8 @@ import "./components/climate-dial";
 import "./components/fan-mode-button";
 import "./components/fan-slider";
 import "./components/power-button";
+import "./components/shutoff-timer-dial";
+import "./components/timer-button";
 import { isCompatibleClimateEntity } from "./config";
 import {
   AUTO_FAN_OPTION_VALUE,
@@ -23,8 +25,17 @@ import {
   validateConfig,
 } from "./state";
 import {
+  formatShutoffCountdown,
+  remainingMsFromExpiry,
+  roundRemainingToSelectableMinutes,
+  isVirtualClimateActiveForShutoff,
+} from "./shutoff-timer";
+import type { ShutoffDialPhase } from "./components/shutoff-timer-dial";
+import {
   cancelBoost,
   cancelDry,
+  cancelShutoffTimer,
+  confirmShutoffTimer,
   setFanAuto,
   setFanOnlyMode,
   setFanOverride,
@@ -46,6 +57,13 @@ export class TwoStageThermostatCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config!: RawCardConfig;
   @state() private _pending = false;
+  @state() private _shutoffUi: "normal" | "setting" | "confirm" = "normal";
+  @state() private _shutoffDraftMinutes = 0;
+  @state() private _shutoffEditHadActive = false;
+  @state() private _shutoffEditExpiresMs: number | null | undefined = undefined;
+  @state() private _countdownTick = 0;
+
+  private _countdownTimer: number | undefined;
 
   static styles = [cardStyles];
 
@@ -87,6 +105,90 @@ export class TwoStageThermostatCard extends LitElement {
     return resolveCardConfig(this.hass, this._config);
   }
 
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._startCountdownTimer();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._stopCountdownTimer();
+  }
+
+  protected updated(changed: Map<string | number | symbol, unknown>): void {
+    super.updated(changed);
+    if (changed.has("hass")) {
+      this._syncShutoffExpiryWhileEditing();
+      this._startCountdownTimer();
+    }
+  }
+
+  private _startCountdownTimer(): void {
+    if (this._countdownTimer !== undefined) return;
+    this._countdownTimer = window.setInterval(() => {
+      this._countdownTick += 1;
+      this._syncShutoffExpiryWhileEditing();
+    }, 1000);
+  }
+
+  private _stopCountdownTimer(): void {
+    if (this._countdownTimer === undefined) return;
+    window.clearInterval(this._countdownTimer);
+    this._countdownTimer = undefined;
+  }
+
+  private _syncShutoffExpiryWhileEditing(): void {
+    if (!this.hass || this._shutoffUi === "normal") return;
+    const view = buildCardViewState(this.hass, this._config);
+    const systemOn = isVirtualClimateActiveForShutoff({
+      climateOn: view.climate.isOn,
+      dryActive: view.dry.active,
+      operatingState: view.operatingState,
+    });
+    if (!systemOn) {
+      this._resetShutoffUi();
+      return;
+    }
+    if (this._shutoffEditHadActive && !view.shutoff.active) {
+      this._resetShutoffUi();
+      return;
+    }
+    if (!this._shutoffEditHadActive && view.shutoff.active) {
+      this._resetShutoffUi();
+      return;
+    }
+    if (
+      this._shutoffEditExpiresMs !== undefined &&
+      view.shutoff.expiresAtMs !== this._shutoffEditExpiresMs
+    ) {
+      if (!view.shutoff.active) {
+        this._resetShutoffUi();
+        return;
+      }
+      this._shutoffEditExpiresMs = view.shutoff.expiresAtMs;
+      this._shutoffEditHadActive = true;
+      if (view.shutoff.expiresAtMs !== null) {
+        const remainMs = remainingMsFromExpiry(view.shutoff.expiresAtMs);
+        this._shutoffDraftMinutes = roundRemainingToSelectableMinutes(remainMs);
+      }
+    }
+  }
+
+  private _resetShutoffUi(): void {
+    this._shutoffUi = "normal";
+    this._shutoffDraftMinutes = 0;
+    this._shutoffEditHadActive = false;
+    this._shutoffEditExpiresMs = undefined;
+  }
+
+  private _liveShutoffRemaining(
+    view: ReturnType<typeof buildCardViewState>,
+  ): string | null {
+    void this._countdownTick;
+    if (!view.shutoff.active || view.shutoff.expiresAtMs === null) return null;
+    return formatShutoffCountdown(view.shutoff.expiresAtMs);
+  }
+
   render() {
     if (!this._config) return html``;
 
@@ -94,6 +196,26 @@ export class TwoStageThermostatCard extends LitElement {
     const resolved = this._resolvedConfig();
     const fanOptions = resolveFanOptions(resolved);
     const disabled = this._pending || view.errors.length > 0;
+    const configuringTimer = this._shutoffUi !== "normal";
+    const shutoffRemaining = this._liveShutoffRemaining(view);
+    const virtualActive = isVirtualClimateActiveForShutoff({
+      climateOn: view.climate.isOn,
+      dryActive: view.dry.active,
+      operatingState: view.operatingState,
+    });
+    const showTimerButton =
+      view.shutoff.available && virtualActive && !configuringTimer;
+    const timerButton = showTimerButton
+      ? html`
+          <timer-button
+            .active=${view.shutoff.active}
+            .disabled=${disabled}
+            @timer-press=${this._openShutoffEditor}
+          ></timer-button>
+        `
+      : nothing;
+    const timerDialPhase: ShutoffDialPhase =
+      this._shutoffUi === "confirm" ? "confirm" : "setting";
 
     if (view.errors.length) {
       return html`
@@ -111,64 +233,117 @@ export class TwoStageThermostatCard extends LitElement {
           <div class="title">${view.title}</div>
 
           <div class="dial-section">
-            <climate-dial
-              .viewState=${view}
-              .disabled=${disabled}
-              .minimumTargetSeparation=${getMinimumTargetSeparation(resolved)}
-              @target-change=${this._handleTargetChange}
-            ></climate-dial>
-            <div class="dial-controls">
-              <power-button
-                .on=${view.climate.isOn || view.dry.active}
-                .dry=${view.dry.active}
-                .fan=${view.operatingState === "fan"}
-                .disabled=${disabled}
-                @power-toggle=${this._togglePower}
-              ></power-button>
-              ${
-                view.dry.active
-                  ? nothing
-                  : html`
-                      <fan-mode-button
-                        .active=${view.operatingState === "fan"}
+            ${
+              configuringTimer
+                ? html`
+                    <shutoff-timer-dial
+                      .minutes=${this._shutoffDraftMinutes}
+                      .phase=${timerDialPhase}
+                      .operatingState=${view.operatingState}
+                      .showRemove=${this._shutoffEditHadActive}
+                      .disabled=${disabled}
+                      @shutoff-duration-change=${this._handleShutoffDraftChange}
+                      @shutoff-duration-release=${this._handleShutoffDraftRelease}
+                      @shutoff-confirm=${this._handleShutoffConfirm}
+                      @shutoff-cancel-setup=${this._handleShutoffCancelSetup}
+                      @shutoff-remove=${this._handleShutoffRemove}
+                    ></shutoff-timer-dial>
+                    ${
+                      shutoffRemaining
+                        ? html`
+                            <div class="secondary-status">
+                              <div class="shutoff-countdown" aria-live="polite">
+                                ◴ Off in ${shutoffRemaining}
+                              </div>
+                            </div>
+                          `
+                        : nothing
+                    }
+                  `
+                : html`
+                    <climate-dial
+                      .viewState=${view}
+                      .disabled=${disabled}
+                      .minimumTargetSeparation=${getMinimumTargetSeparation(resolved)}
+                      @target-change=${this._handleTargetChange}
+                    ></climate-dial>
+                  `
+            }
+            ${
+              configuringTimer
+                ? nothing
+                : html`
+                    <div class="dial-controls">
+                      <power-button
+                        .on=${view.climate.isOn || view.dry.active}
+                        .dry=${view.dry.active}
+                        .fan=${view.operatingState === "fan"}
                         .disabled=${disabled}
-                        @fan-mode-toggle=${this._toggleFanOnly}
-                      ></fan-mode-button>
-                    `
-              }
-              ${
-                view.dry.active
-                  ? html`
-                      <boost-button
-                        .switchMode=${true}
-                        .active=${false}
-                        .disabled=${disabled}
-                        .remaining=${null}
-                        .hasCancel=${false}
-                        @switch-mode=${this._handleSwitchMode}
-                      ></boost-button>
-                    `
-                  : view.operatingState === "fan"
-                    ? nothing
-                    : view.boost.available
-                      ? html`
-                          <boost-button
-                            .switchMode=${false}
-                            .active=${view.boost.active}
-                            .disabled=${disabled}
-                            .remaining=${view.boost.remaining}
-                            .hasCancel=${view.boost.hasCancel}
-                            @boost-press=${this._handleBoost}
-                            @boost-cancel=${this._handleBoostCancel}
-                          ></boost-button>
-                        `
-                      : nothing
-              }
-            </div>
+                        @power-toggle=${this._togglePower}
+                      ></power-button>
+                      ${
+                        view.dry.active
+                          ? nothing
+                          : html`
+                              <fan-mode-button
+                                .active=${view.operatingState === "fan"}
+                                .disabled=${disabled}
+                                @fan-mode-toggle=${this._toggleFanOnly}
+                              ></fan-mode-button>
+                            `
+                      }
+                      ${
+                        view.dry.active
+                          ? html`
+                              ${timerButton}
+                              <boost-button
+                                .switchMode=${true}
+                                .active=${false}
+                                .disabled=${disabled}
+                                .remaining=${null}
+                                .hasCancel=${false}
+                                @switch-mode=${this._handleSwitchMode}
+                              ></boost-button>
+                            `
+                          : html`
+                              ${timerButton}
+                              ${
+                                view.operatingState === "fan"
+                                  ? nothing
+                                  : view.boost.available
+                                    ? html`
+                                        <boost-button
+                                          .switchMode=${false}
+                                          .active=${view.boost.active}
+                                          .disabled=${disabled}
+                                          .remaining=${view.boost.remaining}
+                                          .hasCancel=${view.boost.hasCancel}
+                                          @boost-press=${this._handleBoost}
+                                          @boost-cancel=${this._handleBoostCancel}
+                                        ></boost-button>
+                                      `
+                                    : nothing
+                              }
+                            `
+                      }
+                    </div>
+                    ${
+                      shutoffRemaining
+                        ? html`
+                            <div class="secondary-status">
+                              <div class="shutoff-countdown" aria-live="polite">
+                                ◴ Off in ${shutoffRemaining}
+                              </div>
+                            </div>
+                          `
+                        : nothing
+                    }
+                  `
+            }
           </div>
 
           ${
-            view.fan.available && !view.dry.active
+            view.fan.available && !view.dry.active && !configuringTimer
               ? html`
                   <div class="fan-section">
                     <div class="fan-row">
@@ -293,6 +468,66 @@ export class TwoStageThermostatCard extends LitElement {
     const view = buildCardViewState(this.hass, this._config);
     if (view.boost.active) return;
     await this._withPending(() => setFanAuto(this.hass!, resolved, !view.fan.isAuto));
+  }
+
+  private _openShutoffEditor() {
+    if (!this.hass) return;
+    const view = buildCardViewState(this.hass, this._config);
+    if (!view.shutoff.available) return;
+    this._shutoffEditHadActive = view.shutoff.active;
+    this._shutoffEditExpiresMs = view.shutoff.expiresAtMs;
+    if (view.shutoff.active && view.shutoff.expiresAtMs !== null) {
+      const remainMs = remainingMsFromExpiry(view.shutoff.expiresAtMs);
+      this._shutoffDraftMinutes = roundRemainingToSelectableMinutes(remainMs);
+    } else {
+      this._shutoffDraftMinutes = 0;
+    }
+    this._shutoffUi = "setting";
+  }
+
+  private _handleShutoffDraftChange(event: CustomEvent<{ minutes: number }>) {
+    this._shutoffDraftMinutes = event.detail.minutes;
+  }
+
+  private _handleShutoffDraftRelease() {
+    this._shutoffUi = "confirm";
+  }
+
+  private async _handleShutoffConfirm() {
+    if (!this.hass) return;
+    const view = buildCardViewState(this.hass, this._config);
+    if (
+      !isVirtualClimateActiveForShutoff({
+        climateOn: view.climate.isOn,
+        dryActive: view.dry.active,
+        operatingState: view.operatingState,
+      })
+    ) {
+      this._resetShutoffUi();
+      return;
+    }
+    if (this._shutoffEditHadActive && !view.shutoff.active) {
+      this._resetShutoffUi();
+      return;
+    }
+    const resolved = this._resolvedConfig();
+    await this._withPending(async () => {
+      await confirmShutoffTimer(this.hass!, resolved, this._shutoffDraftMinutes);
+      this._resetShutoffUi();
+    });
+  }
+
+  private _handleShutoffCancelSetup() {
+    this._resetShutoffUi();
+  }
+
+  private async _handleShutoffRemove() {
+    if (!this.hass) return;
+    const resolved = this._resolvedConfig();
+    await this._withPending(async () => {
+      await cancelShutoffTimer(this.hass!, resolved);
+      this._resetShutoffUi();
+    });
   }
 
   private async _handleFanSelect(event: CustomEvent<{ value: string }>) {

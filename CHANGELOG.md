@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+### Added
+
+- HVAC shutoff timer: radial dial configuration (5-minute to 8-hour), confirm/cancel flow, active countdown, edit/remove while running.
+- Home Assistant package scripts and automations: authoritative `input_datetime` + unix epoch expiry, queued shutoff lifecycle, startup reconcile waits, dry-aware arming, timer integration with restart reconciliation, power-off cancels timer, expiry drives virtual climate off (including dry teardown).
+
 ## [0.6.8] - 2026-12-02
 
 ### Fixed

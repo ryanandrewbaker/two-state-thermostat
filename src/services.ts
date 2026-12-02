@@ -230,3 +230,46 @@ export async function cancelDry(
   if (!call) return;
   await callService(hass, call);
 }
+
+export function buildShutoffConfirmCall(
+  config: ResolvedCardConfig,
+  durationMinutes: number,
+): ServiceCall {
+  return {
+    domain: "script",
+    service: "turn_on",
+    data: {
+      entity_id: config.shutoff_confirm_script_entity,
+      variables: {
+        duration_minutes: durationMinutes,
+      },
+    },
+  };
+}
+
+export function buildShutoffCancelCall(config: ResolvedCardConfig): ServiceCall {
+  return {
+    domain: "script",
+    service: "turn_on",
+    data: {
+      entity_id: config.shutoff_cancel_script_entity,
+    },
+  };
+}
+
+export async function confirmShutoffTimer(
+  hass: HomeAssistant,
+  config: ResolvedCardConfig,
+  durationMinutes: number,
+): Promise<void> {
+  if (!config.shutoff_confirm_script_entity) return;
+  await callService(hass, buildShutoffConfirmCall(config, durationMinutes));
+}
+
+export async function cancelShutoffTimer(
+  hass: HomeAssistant,
+  config: ResolvedCardConfig,
+): Promise<void> {
+  if (!config.shutoff_cancel_script_entity) return;
+  await callService(hass, buildShutoffCancelCall(config));
+}

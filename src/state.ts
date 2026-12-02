@@ -18,12 +18,18 @@ import {
   DEFAULT_TARGET_STEP,
   FAN_ONLY_HVAC_MODE,
 } from "./constants";
+import {
+  expiryFromEntity,
+  formatShutoffCountdown,
+  remainingMsFromExpiry,
+} from "./shutoff-timer";
 import type {
   ArcGeometry,
   BoostState,
   CardViewState,
   ClimateRange,
   DryState,
+  ShutoffTimerState,
   FanOption,
   FanState,
   HassEntity,
@@ -543,6 +549,38 @@ export function getFanState(
   };
 }
 
+export function resolveShutoffExpiryMs(
+  hass: HomeAssistant | undefined,
+  config: ResolvedCardConfig,
+): number | null {
+  const epochId = config.shutoff_expires_epoch_entity;
+  if (epochId) {
+    const epoch = parseNumber(getEntity(hass, epochId)?.state);
+    if (epoch !== null && epoch > 0) return Math.round(epoch * 1000);
+  }
+  return expiryFromEntity(getEntity(hass, config.shutoff_expires_entity));
+}
+
+export function getShutoffTimerState(
+  hass: HomeAssistant | undefined,
+  config: ResolvedCardConfig,
+): ShutoffTimerState {
+  const available = Boolean(
+    config.shutoff_confirm_script_entity && config.shutoff_expires_entity,
+  );
+  const expiresAtMs = resolveShutoffExpiryMs(hass, config);
+  const active = expiresAtMs !== null && remainingMsFromExpiry(expiresAtMs) > 0;
+
+  return {
+    available,
+    active,
+    expiresAtMs,
+    remainingLabel:
+      active && expiresAtMs !== null ? formatShutoffCountdown(expiresAtMs) : null,
+    hasCancel: Boolean(config.shutoff_cancel_script_entity),
+  };
+}
+
 export function getBoostState(
   hass: HomeAssistant | undefined,
   config: ResolvedCardConfig,
@@ -643,6 +681,7 @@ export function buildCardViewState(
     climate,
     fan: getFanState(hass, config),
     boost: getBoostState(hass, config),
+    shutoff: getShutoffTimerState(hass, config),
     dry,
     humidity,
     errors: [...configErrors, ...runtime.errors],

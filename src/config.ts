@@ -39,6 +39,11 @@ const NAMING_PATTERNS: Record<keyof EntityDiscoveryKeys, (base: string) => strin
   boost_cancel_script_entity: (b) => `script.${b}_climate_cancel_boost`,
   boost_active_entity: (b) => `input_boolean.${b}_climate_boost`,
   boost_timer_entity: (b) => `timer.${b}_climate_boost`,
+  shutoff_confirm_script_entity: (b) => `script.${b}_climate_shutoff_confirm`,
+  shutoff_cancel_script_entity: (b) => `script.${b}_climate_shutoff_cancel`,
+  shutoff_expires_entity: (b) => `input_datetime.${b}_climate_shutoff_expires`,
+  shutoff_expires_epoch_entity: (b) =>
+    `input_number.${b}_climate_shutoff_expires_epoch`,
   dry_entity: (b) => `switch.${b}_dry_mode`,
   humidity_entity: (b) => `sensor.${b}_humidity`,
 };
@@ -55,6 +60,10 @@ type EntityDiscoveryKeys = Pick<
   | "boost_cancel_script_entity"
   | "boost_active_entity"
   | "boost_timer_entity"
+  | "shutoff_confirm_script_entity"
+  | "shutoff_cancel_script_entity"
+  | "shutoff_expires_entity"
+  | "shutoff_expires_epoch_entity"
   | "dry_entity"
   | "humidity_entity"
 >;
@@ -70,6 +79,10 @@ const CLIMATE_ATTRIBUTE_MAP: Record<keyof EntityDiscoveryKeys, string> = {
   boost_cancel_script_entity: "boost_cancel_script_entity",
   boost_active_entity: "boost_active_entity",
   boost_timer_entity: "boost_timer_entity",
+  shutoff_confirm_script_entity: "shutoff_confirm_script_entity",
+  shutoff_cancel_script_entity: "shutoff_cancel_script_entity",
+  shutoff_expires_entity: "shutoff_expires_entity",
+  shutoff_expires_epoch_entity: "shutoff_expires_epoch_entity",
   dry_entity: "dry_entity",
   humidity_entity: "humidity_entity",
 };
@@ -308,6 +321,26 @@ export function resolveCardConfig(
       fromAttributes.boost_timer_entity,
       fromNaming.boost_timer_entity,
     ),
+    shutoff_confirm_script_entity: pickEntityId(
+      rawConfig.shutoff_confirm_script_entity,
+      fromAttributes.shutoff_confirm_script_entity,
+      fromNaming.shutoff_confirm_script_entity,
+    ),
+    shutoff_cancel_script_entity: pickEntityId(
+      rawConfig.shutoff_cancel_script_entity,
+      fromAttributes.shutoff_cancel_script_entity,
+      fromNaming.shutoff_cancel_script_entity,
+    ),
+    shutoff_expires_entity: pickEntityId(
+      rawConfig.shutoff_expires_entity,
+      fromAttributes.shutoff_expires_entity,
+      fromNaming.shutoff_expires_entity,
+    ),
+    shutoff_expires_epoch_entity: pickEntityId(
+      rawConfig.shutoff_expires_epoch_entity,
+      fromAttributes.shutoff_expires_epoch_entity,
+      fromNaming.shutoff_expires_epoch_entity,
+    ),
     dry_entity: pickEntityId(
       rawConfig.dry_entity,
       fromAttributes.dry_entity,
@@ -468,6 +501,26 @@ export function buildDiscoverySummary(
     { key: "boost_cancel_script_entity", label: "Boost cancel", optional: true },
     { key: "boost_active_entity", label: "Boost active", optional: true },
     { key: "boost_timer_entity", label: "Boost timer", optional: true },
+    {
+      key: "shutoff_confirm_script_entity",
+      label: "Shutoff timer confirm",
+      optional: true,
+    },
+    {
+      key: "shutoff_cancel_script_entity",
+      label: "Shutoff timer cancel",
+      optional: true,
+    },
+    {
+      key: "shutoff_expires_entity",
+      label: "Shutoff expiry",
+      optional: true,
+    },
+    {
+      key: "shutoff_expires_epoch_entity",
+      label: "Shutoff expiry (unix)",
+      optional: true,
+    },
     { key: "dry_entity", label: "Dry mode", optional: true },
     { key: "humidity_entity", label: "Humidity sensor", optional: true },
   ];

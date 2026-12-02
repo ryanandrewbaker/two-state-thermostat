@@ -76,6 +76,27 @@ describe("generated HA room packages", () => {
         expect(pkg.content).not.toContain("fan_request_ok and");
         expect(pkg.content).not.toContain("fan_request_ok == 'false'");
       });
+
+      it("includes authoritative shutoff timer entities and expiry guard", () => {
+        const roomPrefix = pkg.name.replace("_auto_climate.yaml", "");
+        expect(pkg.content).toContain(`timer.${roomPrefix}_climate_shutoff`);
+        expect(pkg.content).toContain(
+          `input_datetime.${roomPrefix}_climate_shutoff_expires`,
+        );
+        expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_confirm:`);
+        expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_cancel:`);
+        expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_execute:`);
+        expect(pkg.content).toContain(`script.${roomPrefix}_climate_shutoff_execute`);
+        expect(pkg.content).toContain("expires_ts > 0 and expires_ts <= now_ts + 5");
+        expect(pkg.content).toContain(`input_boolean.${roomPrefix}_dry_active`);
+        expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_lifecycle:`);
+        expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_expires_epoch:`);
+        expect(pkg.content).toMatch(/climate_shutoff_lifecycle:[\s\S]*mode: queued/);
+        expect(pkg.content).toContain("operation: startup_reconcile");
+        expect(pkg.content).toContain(
+          `input_boolean.${roomPrefix}_climate_startup_complete`,
+        );
+      });
     });
   }
 });

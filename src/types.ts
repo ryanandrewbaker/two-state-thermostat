@@ -30,6 +30,10 @@ export interface RawCardConfig {
   boost_cancel_script_entity?: string;
   boost_active_entity?: string;
   boost_timer_entity?: string;
+  shutoff_confirm_script_entity?: string;
+  shutoff_cancel_script_entity?: string;
+  shutoff_expires_entity?: string;
+  shutoff_expires_epoch_entity?: string;
   dry_entity?: string;
   humidity_entity?: string;
   power_on_mode?: string;
@@ -158,6 +162,15 @@ export interface BoostState {
   hasCancel: boolean;
 }
 
+export interface ShutoffTimerState {
+  available: boolean;
+  active: boolean;
+  /** Absolute expiry epoch ms from authoritative input_datetime. */
+  expiresAtMs: number | null;
+  remainingLabel: string | null;
+  hasCancel: boolean;
+}
+
 export interface DryState {
   configured: boolean;
   active: boolean;
@@ -175,6 +188,7 @@ export interface CardViewState {
   climate: ClimateRange;
   fan: FanState;
   boost: BoostState;
+  shutoff: ShutoffTimerState;
   dry: DryState;
   humidity: HumidityState;
   errors: string[];

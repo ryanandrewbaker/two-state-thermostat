@@ -163,7 +163,10 @@ export interface BoostState {
 }
 
 export interface ShutoffTimerState {
+  /** Card has shutoff entity ids (explicit, discovered, or inferred). */
   available: boolean;
+  /** Matching script/datetime entities exist in Home Assistant. */
+  backendReady: boolean;
   active: boolean;
   /** Absolute expiry epoch ms from authoritative input_datetime. */
   expiresAtMs: number | null;

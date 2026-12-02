@@ -205,11 +205,17 @@ export class TwoStageThermostatCard extends LitElement {
     });
     const showTimerButton =
       view.shutoff.available && virtualActive && !configuringTimer;
+    const timerDisabled = disabled || !view.shutoff.backendReady;
     const timerButton = showTimerButton
       ? html`
           <timer-button
             .active=${view.shutoff.active}
-            .disabled=${disabled}
+            .disabled=${timerDisabled}
+            .title=${
+              view.shutoff.backendReady
+                ? "Shutoff timer"
+                : "Timer not enabled on this Home Assistant instance yet"
+            }
             @timer-press=${this._openShutoffEditor}
           ></timer-button>
         `
@@ -473,7 +479,7 @@ export class TwoStageThermostatCard extends LitElement {
   private _openShutoffEditor() {
     if (!this.hass) return;
     const view = buildCardViewState(this.hass, this._config);
-    if (!view.shutoff.available) return;
+    if (!view.shutoff.available || !view.shutoff.backendReady) return;
     this._shutoffEditHadActive = view.shutoff.active;
     this._shutoffEditExpiresMs = view.shutoff.expiresAtMs;
     if (view.shutoff.active && view.shutoff.expiresAtMs !== null) {

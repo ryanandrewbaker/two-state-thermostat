@@ -13,6 +13,7 @@ A Home Assistant Lovelace card for dual-range (heat/cool) climate control with B
 - Power button for the virtual climate entity
 - Fan button for fan-only mode (circulate air without heating or cooling)
 - Boost button with optional countdown from a timer entity; while Boost is active, the countdown extends Boost and a cancel control ends it
+- Optional HVAC shutoff timer (same pattern as Boost: requires the matching `homeassistant/packages/*_auto_climate.yaml` on your HA host—HACS only updates the card JavaScript)
 - Automatic or manual fan control via Home Assistant helpers
 - Theme-aware styling using Home Assistant CSS variables
 - Graphical Lovelace card editor

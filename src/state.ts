@@ -295,16 +295,6 @@ export function validateRuntime(
     }
   }
 
-  if (config.shutoff_confirm_script_entity && config.shutoff_expires_entity) {
-    const confirm = getEntity(hass, config.shutoff_confirm_script_entity);
-    const expires = getEntity(hass, config.shutoff_expires_entity);
-    if (!confirm || !expires) {
-      warnings.push(
-        "Shutoff timer backend is missing. Deploy or reload the room auto_climate package (v0.7.0+), then reload scripts/automations.",
-      );
-    }
-  }
-
   const optionalEntities: Array<{ id: string | undefined; label: string }> = [
     { id: config.temperature_entity, label: "Temperature sensor" },
     { id: config.boost_timer_entity, label: "Boost timer" },
@@ -571,6 +561,23 @@ export function resolveShutoffExpiryMs(
   return expiryFromEntity(getEntity(hass, config.shutoff_expires_entity));
 }
 
+export function isShutoffBackendReady(
+  hass: HomeAssistant | undefined,
+  config: ResolvedCardConfig,
+): boolean {
+  if (
+    !hass ||
+    !config.shutoff_confirm_script_entity ||
+    !config.shutoff_expires_entity
+  ) {
+    return false;
+  }
+  return Boolean(
+    getEntity(hass, config.shutoff_confirm_script_entity) &&
+    getEntity(hass, config.shutoff_expires_entity),
+  );
+}
+
 export function getShutoffTimerState(
   hass: HomeAssistant | undefined,
   config: ResolvedCardConfig,
@@ -578,11 +585,14 @@ export function getShutoffTimerState(
   const available = Boolean(
     config.shutoff_confirm_script_entity && config.shutoff_expires_entity,
   );
+  const backendReady = available && isShutoffBackendReady(hass, config);
   const expiresAtMs = resolveShutoffExpiryMs(hass, config);
-  const active = expiresAtMs !== null && remainingMsFromExpiry(expiresAtMs) > 0;
+  const active =
+    backendReady && expiresAtMs !== null && remainingMsFromExpiry(expiresAtMs) > 0;
 
   return {
     available,
+    backendReady,
     active,
     expiresAtMs,
     remainingLabel:

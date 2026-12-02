@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-02
+
+### Fixed
+
+- Remove the shutoff “deploy package” warning banner; disable the timer button quietly until HA has the matching script/entities (hover for tooltip).
+
 ## [0.7.1] - 2026-12-02
 
 ### Fixed

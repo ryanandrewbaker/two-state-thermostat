@@ -6,6 +6,7 @@ import { cardStyles } from "../styles";
 export class TimerButton extends LitElement {
   @property({ type: Boolean }) active = false;
   @property({ type: Boolean }) disabled = false;
+  @property({ type: String }) title = "Shutoff timer";
 
   static styles = [cardStyles];
 
@@ -17,7 +18,7 @@ export class TimerButton extends LitElement {
         ?disabled=${this.disabled}
         aria-label=${this.active ? "Edit shutoff timer" : "Set shutoff timer"}
         aria-pressed=${this.active ? "true" : "false"}
-        title="Shutoff timer"
+        title=${this.title}
         @click=${this._handleClick}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">

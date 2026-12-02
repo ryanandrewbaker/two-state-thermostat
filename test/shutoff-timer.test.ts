@@ -101,6 +101,11 @@ describe("getShutoffTimerState", () => {
     const expires = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}:${pad(when.getSeconds())}`;
     const hass: HomeAssistant = {
       states: {
+        "script.kitchen_climate_shutoff_confirm": {
+          entity_id: "script.kitchen_climate_shutoff_confirm",
+          state: "off",
+          attributes: {},
+        },
         "input_datetime.kitchen_climate_shutoff_expires": {
           entity_id: "input_datetime.kitchen_climate_shutoff_expires",
           state: expires,
@@ -110,6 +115,7 @@ describe("getShutoffTimerState", () => {
       callService: async () => undefined,
     };
     const shutoff = getShutoffTimerState(hass, config);
+    expect(shutoff.backendReady).toBe(true);
     expect(shutoff.active).toBe(true);
     expect(shutoff.remainingLabel).not.toBeNull();
   });

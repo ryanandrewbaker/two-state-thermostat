@@ -47,7 +47,9 @@ describe("generated HA room packages", () => {
           expect(pkg.content, `missing ${marker}`).toContain(marker);
         }
         expect(pkg.content).toContain("{% set fan_ok = false %}");
-        expect(pkg.content).not.toMatch(/fan_request_ok:\s*>-\s*\n\s*{%[^%]+%}false{% endif %}/);
+        expect(pkg.content).not.toMatch(
+          /fan_request_ok:\s*>-\s*\n\s*{%[^%]+%}false{% endif %}/,
+        );
       });
 
       it("records every physical climate service in actuator apply (instrumentation parity)", () => {
@@ -81,16 +83,18 @@ describe("generated HA room packages", () => {
 describe("YAML template decisions (parity with homeassistant/lib)", () => {
   it("manual high + physical auto is not converged in any room logic", () => {
     const evaln = evaluateFanConfirmation("high", "auto", "high");
-    expect(evaluatePhysicalConverged({
-      desiredMode: "heat",
-      actualMode: "heat",
-      desiredTarget: 22,
-      actualTarget: 22,
-      desiredFan: "high",
-      actualFan: "auto",
-      selectedFan: "high",
-      fanModes: ["auto", "high", "medium"],
-    })).toBe(false);
+    expect(
+      evaluatePhysicalConverged({
+        desiredMode: "heat",
+        actualMode: "heat",
+        desiredTarget: 22,
+        actualTarget: 22,
+        desiredFan: "high",
+        actualFan: "auto",
+        selectedFan: "high",
+        fanModes: ["auto", "high", "medium"],
+      }),
+    ).toBe(false);
     expect(evaln.shouldCommand).toBe(true);
   });
 
@@ -99,7 +103,9 @@ describe("YAML template decisions (parity with homeassistant/lib)", () => {
       join(packagesDir, "family_room_auto_climate.yaml"),
       "utf8",
     );
-    expect(family).toContain("states('climate.family_room_auto_climate') == 'fan_only'");
+    expect(family).toContain(
+      "states('climate.family_room_auto_climate') == 'fan_only'",
+    );
     expect(family).toContain("{% elif virtual_fan_only %}");
     expect(family).toContain("desired_mode in ['fan','fan_only']");
   });

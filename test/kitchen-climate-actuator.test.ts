@@ -416,6 +416,43 @@ describe("virtual fan_only", () => {
     const cmds = planActuatorCommands(input, { runIntent: 1, currentIntent: 1 });
     expect(cmds).toContainEqual({ type: "set_hvac_mode", mode: "fan" });
   });
+
+  it("prefers virtual fan_only over maintain controller state (no heat/cool fight)", () => {
+    const input = basePhysical({
+      controllerState: "maintain",
+      direction: "cool",
+      virtualFanOnly: true,
+      virtualClimateOn: true,
+      actualMode: "cool",
+      actualTarget: 22,
+      actualFan: "medium",
+      selectedFan: "medium",
+      fanModes: ["auto", "medium", "high", "fan"],
+      lastPowerOnEpoch: 5000,
+      nowEpoch: 5100,
+    });
+    const intent = computePhysicalIntent(input);
+    expect(intent.desiredMode).toBe("fan");
+    expect(intent.desiredTarget).toBeNull();
+    const cmds = planActuatorCommands(input, { runIntent: 1, currentIntent: 1 });
+    expect(cmds).toContainEqual({ type: "set_hvac_mode", mode: "fan" });
+  });
+
+  it("starts fan from off without compressor min-cycle defer", () => {
+    const input = basePhysical({
+      controllerState: "idle",
+      virtualFanOnly: true,
+      virtualClimateOn: true,
+      actualMode: "off",
+      lastPowerOffEpoch: 1000,
+      nowEpoch: 1100,
+      selectedFan: "high",
+      fanModes: ["high", "medium", "fan"],
+    });
+    expect(shouldDeferPhysicalStart(input, computePhysicalIntent(input))).toBe(false);
+    const cmds = planActuatorCommands(input, { runIntent: 1, currentIntent: 1 });
+    expect(cmds).toContainEqual({ type: "set_hvac_mode", mode: "fan" });
+  });
 });
 
 describe("service call sequences", () => {

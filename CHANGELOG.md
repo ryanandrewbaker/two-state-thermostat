@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-02
+
+### Fixed
+
+- Auto Climate actuator: virtual `fan_only` now wins over a lagging `maintain`/`boost` controller state so physical Sensibo fan starts immediately instead of staying on heat/cool or being turned off.
+- Fan-only starts skip the compressor min-cycle defer (circulation does not need a 5-minute post-off wait).
+- When `hvac_modes` is slow to report fan support, default physical intent to `fan` instead of `off` (which previously commanded `turn_off` while the card showed Fan).
+
 ## [0.6.6] - 2026-10-23
 
 ### Added

@@ -120,7 +120,7 @@ Regression tests: `test/kitchen-climate-actuator.test.ts` → describe **heat �
 
 ### Fixes in this package revision
 
-- **Fan only:** State controller holds `idle` during virtual `fan_only`; actuator maps to first supported physical `fan` / `fan_only` HVAC mode and applies fan speed from `kitchen_fan_override`.
+- **Fan only:** State controller holds `idle` during virtual `fan_only`; actuator evaluates virtual `fan_only` **before** controller `maintain`/`boost` so physical fan is not held on heat/cool; maps to first supported physical `fan` / `fan_only` HVAC mode (fallback `fan`) and applies fan speed from `kitchen_fan_override`; fan-only does not use compressor min-cycle defer on start.
 - **Command storm:** Convergence guard with **native Jinja booleans** (`{% set fan_ok = false %}`); manual fan requires **exact** physical speed; **single** fan command per run; `script.kitchen_ac_record_physical_command` on every physical service; mismatch reconcile **throttled** (≥25s).
 - **Observability:** `sensor.kitchen_ac_actuator_diagnostics`, `input_number.kitchen_ac_command_count`, `kitchen_ac_reconcile_attempts`, `input_text.kitchen_ac_last_command`, `input_datetime.kitchen_ac_last_apply`, structured `cid=` logs.
 - **Card:** Fan slider no longer read-only in Auto; selecting a speed turns off `kitchen_fan_automatic` then sets override.

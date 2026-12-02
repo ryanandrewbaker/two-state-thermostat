@@ -552,9 +552,7 @@ script:
           seconds_since_on: "{{ (now_ts - last_on_ts) | int if last_on_ts > 0 else 99999 }}"
           seconds_since_off: "{{ (now_ts - last_off_ts) | int if last_off_ts > 0 else 99999 }}"
           desired_mode: >-
-            {% if controller_state in ['boost','maintain'] %}{{ direction }}
-            {% elif dry_active %}dry
-            {% elif virtual_fan_only and virtual_climate_on %}
+            {% if virtual_fan_only and virtual_climate_on %}
               {% set hm = state_attr('climate.family_room_ac', 'hvac_modes') or [] %}
               {% set ns = namespace(v='off') %}
               {% for candidate in ['fan','fan_only'] %}
@@ -562,10 +560,13 @@ script:
                   {% if ns.v == 'off' and m | lower == candidate %}{% set ns.v = m | lower %}{% endif %}
                 {% endfor %}
               {% endfor %}
-              {{ ns.v }}
+              {{ 'fan' if ns.v == 'off' else ns.v }}
+            {% elif controller_state in ['boost','maintain'] %}{{ direction }}
+            {% elif dry_active %}dry
             {% else %}off{% endif %}
           desired_target: >-
-            {% if controller_state == 'boost' and direction == 'heat' %}28
+            {% if virtual_fan_only and virtual_climate_on %}-999
+            {% elif controller_state == 'boost' and direction == 'heat' %}28
             {% elif controller_state == 'boost' and direction == 'cool' %}18
             {% elif controller_state == 'maintain' and direction == 'heat' %}{{ [low + 1.0, 30] | min }}
             {% elif controller_state == 'maintain' and direction == 'cool' %}{{ [high - 1.0, 10] | max }}
@@ -642,7 +643,7 @@ script:
       - if:
           - condition: template
             value_template: >-
-              {{ (states('input_select.family_room_ac_deferred_action') == 'stop' and desired_mode in ['heat','cool','dry']) or
+              {{ (states('input_select.family_room_ac_deferred_action') == 'stop' and desired_mode in ['heat','cool','dry','fan','fan_only']) or
                  (states('input_select.family_room_ac_deferred_action') == 'start' and desired_mode == 'off') or
                  (states('input_select.family_room_ac_deferred_action') == 'start' and actual_mode in ['heat','cool']) }}
         then:
@@ -665,6 +666,7 @@ script:
             value_template: >-
               {{ states('input_select.family_room_ac_deferred_action') != 'none' and
                  ((desired_mode in ['heat','cool'] and states('input_select.family_room_ac_deferred_action') == 'start' and actual_mode in ['heat','cool']) or
+                  (desired_mode in ['fan','fan_only'] and states('input_select.family_room_ac_deferred_action') == 'start' and actual_mode | lower in ['fan','fan_only']) or
                   (desired_mode == 'off' and states('input_select.family_room_ac_deferred_action') == 'stop' and actual_mode == 'off') or
                   (desired_mode == 'dry' and actual_mode == 'dry')) }}
         then:
@@ -795,28 +797,6 @@ script:
                       fan_mode: "{{ desired_fan }}"
           - conditions: "{{ desired_mode in ['fan','fan_only'] }}"
             sequence:
-              - if:
-                  - condition: template
-                    value_template: >-
-                      {{ actual_mode == 'off' and seconds_since_off < min_cycle_seconds }}
-                then:
-                  - variables:
-                      remain: "{{ min_cycle_seconds - seconds_since_off }}"
-                      hold_h: "{{ (remain | int) // 3600 }}"
-                      hold_m: "{{ ((remain | int) % 3600) // 60 }}"
-                      hold_s: "{{ (remain | int) % 60 }}"
-                  - action: input_select.select_option
-                    target:
-                      entity_id: input_select.family_room_ac_deferred_action
-                    data:
-                      option: start
-                  - action: timer.start
-                    target:
-                      entity_id: timer.family_room_ac_min_cycle_hold
-                    data:
-                      duration: >-
-                        {{ '%02d:%02d:%02d' | format(hold_h | int, hold_m | int, hold_s | int) }}
-                  - stop: "Compressor min cycle — deferred fan start"
               - condition: template
                 value_template: >-
                   {{ states('input_number.family_room_actuator_intent') | int == run_intent | int }}

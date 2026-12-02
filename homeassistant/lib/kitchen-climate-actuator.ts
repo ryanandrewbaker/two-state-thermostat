@@ -96,18 +96,20 @@ export function computePhysicalIntent(input: ActuatorInputs): PhysicalIntent {
   const high = manualBoost && direction === "cool" ? baseHigh - 1.0 : baseHigh;
 
   let desiredMode: PhysicalHvacMode;
-  if (controllerState === "boost" || controllerState === "maintain") {
+  if (input.virtualFanOnly && input.virtualClimateOn) {
+    desiredMode = resolvePhysicalFanHvacMode(input.fanModes) ?? "fan";
+  } else if (controllerState === "boost" || controllerState === "maintain") {
     desiredMode = direction;
   } else if (dryActive) {
     desiredMode = "dry";
-  } else if (input.virtualFanOnly && input.virtualClimateOn) {
-    desiredMode = resolvePhysicalFanHvacMode(input.fanModes) ?? "off";
   } else {
     desiredMode = "off";
   }
 
   let desiredTarget: number | null = null;
-  if (controllerState === "boost" && direction === "heat") {
+  if (input.virtualFanOnly && input.virtualClimateOn) {
+    desiredTarget = null;
+  } else if (controllerState === "boost" && direction === "heat") {
     desiredTarget = 28;
   } else if (controllerState === "boost" && direction === "cool") {
     desiredTarget = 18;
@@ -174,6 +176,9 @@ export function shouldDeferPhysicalStart(
     return false;
   }
   if (input.actualMode !== "off") return false;
+  if (intent.desiredMode === "fan" || intent.desiredMode === "fan_only") {
+    return false;
+  }
   const sinceOff = secondsSince(input.nowEpoch, input.lastPowerOffEpoch);
   if (sinceOff === null) return false;
   return sinceOff < minCycleSeconds;
@@ -382,6 +387,13 @@ export function shouldClearAchievedDefer(
     return true;
   }
   if (desiredMode === "dry" && actualMode === "dry") {
+    return true;
+  }
+  if (
+    deferred === "start" &&
+    (desiredMode === "fan" || desiredMode === "fan_only") &&
+    (actualMode === "fan" || actualMode === "fan_only")
+  ) {
     return true;
   }
   return false;

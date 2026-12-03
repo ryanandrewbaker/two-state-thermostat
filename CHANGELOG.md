@@ -4,9 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-03
+
 ### Fixed
 
-- HA shutoff packages: widen execute guard to 120s skew, fire expiry on `timer.*` idle as well as `timer.finished`, turn off boost, and force actuator apply so the physical split system shuts down when the timer ends.
+- HA shutoff packages (family room and kitchen): widen execute guard to 120s skew, fire expiry on `timer.*` idle as well as `timer.finished`, turn off boost, and force actuator apply so the physical split system shuts down when the timer ends.
 
 ## [0.7.6] - 2026-12-03
 

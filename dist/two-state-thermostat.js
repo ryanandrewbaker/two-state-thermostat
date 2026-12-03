@@ -534,7 +534,7 @@ function _(t) {
 function S(t) {
   return _({ ...t, state: !0, attribute: !1 });
 }
-const Vt = "two-state-thermostat", Qt = "two-state-thermostat", Ie = "Two State Thermostat", ze = "0.7.6", Di = "https://github.com/ryanandrewbaker/two-state-thermostat", te = "heat_cool", ee = "fan_only", ie = 0.5, ne = 2, ye = 2, Li = 5, Hi = 35, je = [
+const Vt = "two-state-thermostat", Qt = "two-state-thermostat", Ie = "Two State Thermostat", ze = "0.7.7", Di = "https://github.com/ryanandrewbaker/two-state-thermostat", te = "heat_cool", ee = "fan_only", ie = 0.5, ne = 2, ye = 2, Li = 5, Hi = 35, je = [
   { value: "quiet", label: "Quiet" },
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },

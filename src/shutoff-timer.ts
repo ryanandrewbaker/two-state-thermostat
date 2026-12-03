@@ -76,6 +76,18 @@ export function formatShutoffCountdown(
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
+/** Compact H:MM remaining for inline card display (no seconds). */
+export function formatShutoffCountdownHoursMinutes(
+  expiryMs: number,
+  nowMs = Date.now(),
+): string | null {
+  const diffMs = expiryMs - nowMs;
+  if (diffMs <= 0) return null;
+  const hours = Math.floor(diffMs / 3_600_000);
+  const minutes = Math.floor((diffMs % 3_600_000) / 60_000);
+  return `${hours}:${minutes.toString().padStart(2, "0")}`;
+}
+
 export function expiryFromEntity(entity: HassEntity | undefined): number | null {
   if (!entity) return null;
   return parseShutoffExpiryMs(entity.state);

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-03
+
+### Added
+
+- Active shutoff timer: armed timer pill with accent styling, H:MM countdown beside the icon, and a subtle “until shutoff” strip under the room title.
+
 ## [0.7.3] - 2026-12-03
 
 ### Fixed

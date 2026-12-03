@@ -3,6 +3,7 @@ import {
   SHUTOFF_MAX_MINUTES,
   angleForShutoffMinutes,
   formatShutoffCountdown,
+  formatShutoffCountdownHoursMinutes,
   formatShutoffDuration,
   parseShutoffExpiryMs,
   shutoffMinutesFromAngle,
@@ -30,6 +31,8 @@ describe("shutoff timer math", () => {
     const now = Date.now();
     const future = now + 125 * 60 * 1000;
     expect(formatShutoffCountdown(future, now)).toBe("2:05:00");
+    expect(formatShutoffCountdownHoursMinutes(future, now)).toBe("2:05");
+    expect(formatShutoffCountdownHoursMinutes(now + 90_000, now)).toBe("0:01");
   });
 
   it("parses inactive expiry sentinels", () => {

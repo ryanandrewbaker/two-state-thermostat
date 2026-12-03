@@ -105,6 +105,50 @@ describe("shutoff timer card UI", () => {
     card.remove();
   });
 
+  it("shows armed timer with H:MM countdown on the control", async () => {
+    const future = new Date();
+    future.setMinutes(future.getMinutes() + 95);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const expiryState = `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())} ${pad(future.getHours())}:${pad(future.getMinutes())}:00`;
+
+    const hass = makeHass({
+      "climate.kitchen_auto_climate": makeClimate({
+        state: "heat_cool",
+        attributes: {
+          ...makeClimate().attributes,
+          hvac_mode: "heat_cool",
+        },
+      }),
+      "input_datetime.kitchen_climate_shutoff_expires": {
+        entity_id: "input_datetime.kitchen_climate_shutoff_expires",
+        state: expiryState,
+        attributes: {},
+      },
+      "sensor.kitchen_operating_state": {
+        entity_id: "sensor.kitchen_operating_state",
+        state: "maintain cool",
+        attributes: {},
+      },
+    });
+
+    const card = document.createElement(
+      "two-state-thermostat",
+    ) as TwoStageThermostatCard;
+    document.body.appendChild(card);
+    card.setConfig(baseConfig);
+    card.hass = hass;
+    await card.updateComplete;
+
+    const timer = card.shadowRoot?.querySelector("timer-button");
+    expect(timer?.active).toBe(true);
+    const countdown = timer?.shadowRoot?.querySelector(".timer-countdown");
+    expect(countdown?.textContent).toMatch(/^\d+:\d{2}$/);
+    expect(
+      card.shadowRoot?.querySelector(".shutoff-active-strip")?.textContent,
+    ).toContain("until shutoff");
+    card.remove();
+  });
+
   it("hides timer control when virtual climate is off", async () => {
     const hass = makeHass();
     const card = document.createElement(

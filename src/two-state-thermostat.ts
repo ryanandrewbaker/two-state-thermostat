@@ -25,7 +25,7 @@ import {
   validateConfig,
 } from "./state";
 import {
-  formatShutoffCountdown,
+  formatShutoffCountdownHoursMinutes,
   remainingMsFromExpiry,
   roundRemainingToSelectableMinutes,
   isVirtualClimateActiveForShutoff,
@@ -181,12 +181,12 @@ export class TwoStageThermostatCard extends LitElement {
     this._shutoffEditExpiresMs = undefined;
   }
 
-  private _liveShutoffRemaining(
+  private _liveShutoffCountdownHm(
     view: ReturnType<typeof buildCardViewState>,
   ): string | null {
     void this._countdownTick;
     if (!view.shutoff.active || view.shutoff.expiresAtMs === null) return null;
-    return formatShutoffCountdown(view.shutoff.expiresAtMs);
+    return formatShutoffCountdownHoursMinutes(view.shutoff.expiresAtMs);
   }
 
   render() {
@@ -197,7 +197,7 @@ export class TwoStageThermostatCard extends LitElement {
     const fanOptions = resolveFanOptions(resolved);
     const disabled = this._pending || view.errors.length > 0;
     const configuringTimer = this._shutoffUi !== "normal";
-    const shutoffRemaining = this._liveShutoffRemaining(view);
+    const shutoffCountdownHm = this._liveShutoffCountdownHm(view);
     const virtualActive = isVirtualClimateActiveForShutoff({
       climateOn: view.climate.isOn,
       dryActive: view.dry.active,
@@ -210,10 +210,13 @@ export class TwoStageThermostatCard extends LitElement {
       ? html`
           <timer-button
             .active=${view.shutoff.active}
+            .countdown=${shutoffCountdownHm}
             .disabled=${timerDisabled}
             .title=${
               view.shutoff.backendReady
-                ? "Shutoff timer"
+                ? shutoffCountdownHm
+                  ? `Shuts off in ${shutoffCountdownHm}`
+                  : "Shutoff timer"
                 : "Timer not enabled on this Home Assistant instance yet"
             }
             @timer-press=${this._openShutoffEditor}
@@ -237,6 +240,15 @@ export class TwoStageThermostatCard extends LitElement {
       <ha-card>
         <div class="card">
           <div class="title">${view.title}</div>
+          ${
+            shutoffCountdownHm && !configuringTimer
+              ? html`
+                  <div class="shutoff-active-strip" aria-live="polite">
+                    ${shutoffCountdownHm} until shutoff
+                  </div>
+                `
+              : nothing
+          }
 
           <div class="dial-section">
             ${
@@ -254,17 +266,6 @@ export class TwoStageThermostatCard extends LitElement {
                       @shutoff-cancel-setup=${this._handleShutoffCancelSetup}
                       @shutoff-remove=${this._handleShutoffRemove}
                     ></shutoff-timer-dial>
-                    ${
-                      shutoffRemaining
-                        ? html`
-                            <div class="secondary-status">
-                              <div class="shutoff-countdown" aria-live="polite">
-                                ◴ Off in ${shutoffRemaining}
-                              </div>
-                            </div>
-                          `
-                        : nothing
-                    }
                   `
                 : html`
                     <climate-dial
@@ -279,7 +280,9 @@ export class TwoStageThermostatCard extends LitElement {
               configuringTimer
                 ? nothing
                 : html`
-                    <div class="dial-controls">
+                    <div
+                      class="dial-controls ${view.operatingState === "fan" ? "fan" : ""}"
+                    >
                       <power-button
                         .on=${view.climate.isOn || view.dry.active}
                         .dry=${view.dry.active}
@@ -333,17 +336,6 @@ export class TwoStageThermostatCard extends LitElement {
                             `
                       }
                     </div>
-                    ${
-                      shutoffRemaining
-                        ? html`
-                            <div class="secondary-status">
-                              <div class="shutoff-countdown" aria-live="polite">
-                                ◴ Off in ${shutoffRemaining}
-                              </div>
-                            </div>
-                          `
-                        : nothing
-                    }
                   `
             }
           </div>

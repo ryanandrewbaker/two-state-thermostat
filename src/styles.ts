@@ -70,6 +70,17 @@ export const cardStyles = css`
     gap: 8px;
   }
 
+  .dial-controls.fan .timer-button.active {
+    border-color: color-mix(in srgb, var(--fan-color, #4db6ac) 75%, transparent);
+    background: color-mix(in srgb, var(--fan-color, #4db6ac) 28%, transparent);
+    color: var(--fan-color, #4db6ac);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--fan-color, #4db6ac) 35%, transparent);
+  }
+
+  .dial-controls.fan .timer-button.active .timer-countdown {
+    color: color-mix(in srgb, var(--fan-color, #4db6ac) 88%, var(--primary-text-color));
+  }
+
   .secondary-status {
     display: flex;
     flex-direction: column;
@@ -148,10 +159,15 @@ export const cardStyles = css`
     display: block;
   }
 
+  .timer-button {
+    flex-shrink: 0;
+  }
+
   .timer-button svg {
     width: 18px;
     height: 18px;
     display: block;
+    flex-shrink: 0;
   }
 
   .timer-button.active {
@@ -160,31 +176,46 @@ export const cardStyles = css`
     color: var(--primary-color, #03a9f4);
   }
 
-  .dial-wrap.fan .timer-button.active {
-    border-color: color-mix(in srgb, var(--fan-color, #4db6ac) 70%, transparent);
-    background: color-mix(in srgb, var(--fan-color, #4db6ac) 22%, transparent);
-    color: var(--fan-color, #4db6ac);
-  }
-
-  .shutoff-countdown {
-    margin-top: 0.35rem;
-    text-align: center;
-    font-size: 0.82rem;
-    color: var(--primary-text-color);
-    border: 1px solid color-mix(in srgb, var(--primary-color, #03a9f4) 55%, transparent);
+  .timer-button.active.armed {
+    min-width: auto;
     border-radius: 999px;
-    padding: 0.35rem 0.75rem;
-    display: inline-flex;
-    gap: 0.35rem;
-    align-items: center;
-    justify-content: center;
-    align-self: center;
+    padding: 0 11px 0 9px;
+    gap: 7px;
+    border-width: 2px;
+    border-color: var(--primary-color, #03a9f4);
+    background: color-mix(in srgb, var(--primary-color, #03a9f4) 30%, transparent);
+    color: var(--primary-color, #03a9f4);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--primary-color, #03a9f4) 28%, transparent);
   }
 
-  .shutoff-countdown svg {
-    width: 14px;
-    height: 14px;
-    opacity: 0.9;
+  .timer-button.active.armed svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .timer-countdown {
+    font-size: 0.72rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+    line-height: 1;
+    opacity: 0.82;
+    color: color-mix(
+      in srgb,
+      var(--primary-color, #03a9f4) 75%,
+      var(--secondary-text-color)
+    );
+  }
+
+  .shutoff-active-strip {
+    margin: -10px 0 0;
+    text-align: center;
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    color: var(--secondary-text-color);
+    opacity: 0.72;
   }
 
   .boost-button {

@@ -26,7 +26,7 @@ export function parseExpiryEpochSeconds(
 export function shouldExecuteShutoffExpiry(
   expiresEpochSec: number,
   nowEpochSec: number,
-  skewSec = 5,
+  skewSec = 120,
 ): boolean {
   if (expiresEpochSec <= 0) return false;
   return expiresEpochSec <= nowEpochSec + skewSec;

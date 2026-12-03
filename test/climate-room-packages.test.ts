@@ -87,7 +87,7 @@ describe("generated HA room packages", () => {
         expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_cancel:`);
         expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_execute:`);
         expect(pkg.content).toContain(`script.${roomPrefix}_climate_shutoff_execute`);
-        expect(pkg.content).toContain("expires_ts > 0 and expires_ts <= now_ts + 5");
+        expect(pkg.content).toContain("expires_ts > 0 and expires_ts <= now_ts + 120");
         expect(pkg.content).toContain(`input_boolean.${roomPrefix}_dry_active`);
         expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_lifecycle:`);
         expect(pkg.content).toContain(`${roomPrefix}_climate_shutoff_expires_epoch:`);

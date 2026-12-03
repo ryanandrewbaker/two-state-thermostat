@@ -22,7 +22,8 @@ describe("shutoff timer lifecycle (HA parity)", () => {
   it("executes only when authoritative expiry is due", () => {
     expect(shouldExecuteShutoffExpiry(100, 100)).toBe(true);
     expect(shouldExecuteShutoffExpiry(100, 104)).toBe(true);
-    expect(shouldExecuteShutoffExpiry(100, 94)).toBe(false);
+    expect(shouldExecuteShutoffExpiry(100, 94)).toBe(true);
+    expect(shouldExecuteShutoffExpiry(100, 94, 5)).toBe(false);
   });
 
   it("ignores stale timer.finished after replacement or cancel", () => {

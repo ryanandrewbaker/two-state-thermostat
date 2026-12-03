@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-03
+
+### Fixed
+
+- Shutoff confirm: pass `duration_minutes` only under `script.turn_on` `variables` (top-level field caused “not a valid option” errors).
+- Snap duration to five-minute steps before calling the confirm script.
+
 ## [0.7.5] - 2026-12-03
 
 ### Fixed

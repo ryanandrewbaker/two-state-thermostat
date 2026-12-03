@@ -18,15 +18,17 @@ const config = {
 } satisfies ResolvedCardConfig;
 
 describe("shutoff timer services", () => {
-  it("builds confirm call with duration variables", () => {
+  it("builds confirm call with snapped duration in variables only", () => {
     expect(buildShutoffConfirmCall(config, 30)).toEqual({
       domain: "script",
       service: "turn_on",
       data: {
         entity_id: "script.kitchen_climate_shutoff_confirm",
-        duration_minutes: 30,
         variables: { duration_minutes: 30 },
       },
+    });
+    expect(buildShutoffConfirmCall(config, 32).data.variables).toEqual({
+      duration_minutes: 30,
     });
   });
 

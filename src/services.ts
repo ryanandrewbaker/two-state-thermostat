@@ -3,6 +3,7 @@ import {
   FAN_ONLY_HVAC_MODE,
   FORBIDDEN_SERVICES,
 } from "./constants";
+import { snapShutoffMinutes } from "./shutoff-timer";
 import { getResolvedPowerOnMode } from "./state";
 import type { HomeAssistant, ResolvedCardConfig, TargetAdjustment } from "./types";
 
@@ -235,14 +236,14 @@ export function buildShutoffConfirmCall(
   config: ResolvedCardConfig,
   durationMinutes: number,
 ): ServiceCall {
+  const minutes = snapShutoffMinutes(durationMinutes);
   return {
     domain: "script",
     service: "turn_on",
     data: {
       entity_id: config.shutoff_confirm_script_entity,
-      duration_minutes: durationMinutes,
       variables: {
-        duration_minutes: durationMinutes,
+        duration_minutes: minutes,
       },
     },
   };

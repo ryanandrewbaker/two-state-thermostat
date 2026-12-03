@@ -20,6 +20,7 @@ import {
 } from "./constants";
 import {
   expiryFromEntity,
+  expiryFromShutoffTimerEntity,
   formatShutoffCountdown,
   remainingMsFromExpiry,
 } from "./shutoff-timer";
@@ -552,13 +553,31 @@ export function getFanState(
 export function resolveShutoffExpiryMs(
   hass: HomeAssistant | undefined,
   config: ResolvedCardConfig,
+  nowMs = Date.now(),
 ): number | null {
   const epochId = config.shutoff_expires_epoch_entity;
   if (epochId) {
     const epoch = parseNumber(getEntity(hass, epochId)?.state);
-    if (epoch !== null && epoch > 0) return Math.round(epoch * 1000);
+    if (epoch !== null && epoch > 0) {
+      const epochMs = Math.round(epoch * 1000);
+      if (remainingMsFromExpiry(epochMs, nowMs) > 0) return epochMs;
+    }
   }
-  return expiryFromEntity(getEntity(hass, config.shutoff_expires_entity));
+
+  const datetimeMs = expiryFromEntity(getEntity(hass, config.shutoff_expires_entity));
+  if (datetimeMs !== null && remainingMsFromExpiry(datetimeMs, nowMs) > 0) {
+    return datetimeMs;
+  }
+
+  const timerMs = expiryFromShutoffTimerEntity(
+    getEntity(hass, config.shutoff_timer_entity),
+    nowMs,
+  );
+  if (timerMs !== null && remainingMsFromExpiry(timerMs, nowMs) > 0) {
+    return timerMs;
+  }
+
+  return datetimeMs ?? timerMs;
 }
 
 export function isShutoffBackendReady(

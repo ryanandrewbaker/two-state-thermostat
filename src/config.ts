@@ -44,6 +44,7 @@ const NAMING_PATTERNS: Record<keyof EntityDiscoveryKeys, (base: string) => strin
   shutoff_expires_entity: (b) => `input_datetime.${b}_climate_shutoff_expires`,
   shutoff_expires_epoch_entity: (b) =>
     `input_number.${b}_climate_shutoff_expires_epoch`,
+  shutoff_timer_entity: (b) => `timer.${b}_climate_shutoff`,
   dry_entity: (b) => `switch.${b}_dry_mode`,
   humidity_entity: (b) => `sensor.${b}_humidity`,
 };
@@ -64,6 +65,7 @@ type EntityDiscoveryKeys = Pick<
   | "shutoff_cancel_script_entity"
   | "shutoff_expires_entity"
   | "shutoff_expires_epoch_entity"
+  | "shutoff_timer_entity"
   | "dry_entity"
   | "humidity_entity"
 >;
@@ -83,6 +85,7 @@ const CLIMATE_ATTRIBUTE_MAP: Record<keyof EntityDiscoveryKeys, string> = {
   shutoff_cancel_script_entity: "shutoff_cancel_script_entity",
   shutoff_expires_entity: "shutoff_expires_entity",
   shutoff_expires_epoch_entity: "shutoff_expires_epoch_entity",
+  shutoff_timer_entity: "shutoff_timer_entity",
   dry_entity: "dry_entity",
   humidity_entity: "humidity_entity",
 };
@@ -355,6 +358,12 @@ export function resolveCardConfig(
       fromAttributes.shutoff_expires_epoch_entity,
       fromNaming.shutoff_expires_epoch_entity,
       inferEntityIdByConvention(entity, "shutoff_expires_epoch_entity"),
+    ),
+    shutoff_timer_entity: pickEntityId(
+      rawConfig.shutoff_timer_entity,
+      fromAttributes.shutoff_timer_entity,
+      fromNaming.shutoff_timer_entity,
+      inferEntityIdByConvention(entity, "shutoff_timer_entity"),
     ),
     dry_entity: pickEntityId(
       rawConfig.dry_entity,

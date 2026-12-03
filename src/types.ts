@@ -34,6 +34,7 @@ export interface RawCardConfig {
   shutoff_cancel_script_entity?: string;
   shutoff_expires_entity?: string;
   shutoff_expires_epoch_entity?: string;
+  shutoff_timer_entity?: string;
   dry_entity?: string;
   humidity_entity?: string;
   power_on_mode?: string;

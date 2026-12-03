@@ -13,6 +13,7 @@ export const cardStyles = css`
   }
 
   .card {
+    position: relative;
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -20,6 +21,19 @@ export const cardStyles = css`
     min-width: 0;
     --dry-color: #e6c84a;
     --fan-color: #4db6ac;
+  }
+
+  .card-version {
+    position: absolute;
+    right: 10px;
+    bottom: 6px;
+    font-size: 0.62rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+    color: var(--secondary-text-color);
+    opacity: 0.55;
+    pointer-events: none;
+    user-select: none;
   }
 
   .title {

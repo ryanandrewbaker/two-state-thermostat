@@ -93,6 +93,42 @@ export function expiryFromEntity(entity: HassEntity | undefined): number | null 
   return parseShutoffExpiryMs(entity.state);
 }
 
+function parseHaDurationToMs(raw: string): number | null {
+  const parts = raw
+    .trim()
+    .split(":")
+    .map((part) => Number(part));
+  if (parts.some((part) => !Number.isFinite(part))) return null;
+  if (parts.length === 3) {
+    const [hours, minutes, seconds] = parts;
+    return (hours * 3600 + minutes * 60 + seconds) * 1000;
+  }
+  if (parts.length === 2) {
+    const [minutes, seconds] = parts;
+    return (minutes * 60 + seconds) * 1000;
+  }
+  return null;
+}
+
+/** Derive wall-clock expiry from an active HA `timer.*` shutoff helper. */
+export function expiryFromShutoffTimerEntity(
+  entity: HassEntity | undefined,
+  nowMs = Date.now(),
+): number | null {
+  if (!entity || entity.state !== "active") return null;
+  const finishesAt = entity.attributes?.finishes_at;
+  if (typeof finishesAt === "string" && finishesAt.trim()) {
+    const parsed = Date.parse(finishesAt);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const remaining = entity.attributes?.remaining;
+  if (typeof remaining === "string" && remaining.includes(":")) {
+    const remainMs = parseHaDurationToMs(remaining);
+    if (remainMs !== null) return nowMs + remainMs;
+  }
+  return null;
+}
+
 export function roundRemainingToSelectableMinutes(remainingMs: number): number {
   return minutesFromDurationMs(remainingMs);
 }

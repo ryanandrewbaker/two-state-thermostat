@@ -240,6 +240,7 @@ export function buildShutoffConfirmCall(
     service: "turn_on",
     data: {
       entity_id: config.shutoff_confirm_script_entity,
+      duration_minutes: durationMinutes,
       variables: {
         duration_minutes: durationMinutes,
       },

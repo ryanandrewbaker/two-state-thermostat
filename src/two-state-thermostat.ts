@@ -25,10 +25,11 @@ import {
   validateConfig,
 } from "./state";
 import {
+  durationMsFromMinutes,
   formatShutoffCountdownHoursMinutes,
+  isVirtualClimateActiveForShutoff,
   remainingMsFromExpiry,
   roundRemainingToSelectableMinutes,
-  isVirtualClimateActiveForShutoff,
 } from "./shutoff-timer";
 import type { ShutoffDialPhase } from "./components/shutoff-timer-dial";
 import {
@@ -62,6 +63,8 @@ export class TwoStageThermostatCard extends LitElement {
   @state() private _shutoffEditHadActive = false;
   @state() private _shutoffEditExpiresMs: number | null | undefined = undefined;
   @state() private _countdownTick = 0;
+  /** Until HA expiry entities refresh after confirm */
+  @state() private _shutoffOptimisticExpiresMs: number | null = null;
 
   private _countdownTimer: number | undefined;
 
@@ -181,12 +184,35 @@ export class TwoStageThermostatCard extends LitElement {
     this._shutoffEditExpiresMs = undefined;
   }
 
+  private _effectiveShutoffExpiresMs(
+    view: ReturnType<typeof buildCardViewState>,
+  ): number | null {
+    void this._countdownTick;
+    const haExpires = view.shutoff.expiresAtMs;
+    const optimistic = this._shutoffOptimisticExpiresMs;
+    if (haExpires !== null && remainingMsFromExpiry(haExpires) > 0) {
+      if (optimistic !== null) this._shutoffOptimisticExpiresMs = null;
+      return haExpires;
+    }
+    if (optimistic !== null && remainingMsFromExpiry(optimistic) > 0) {
+      return optimistic;
+    }
+    if (optimistic !== null) this._shutoffOptimisticExpiresMs = null;
+    return haExpires;
+  }
+
+  private _shutoffVisuallyActive(view: ReturnType<typeof buildCardViewState>): boolean {
+    if (!view.shutoff.backendReady) return false;
+    const expires = this._effectiveShutoffExpiresMs(view);
+    return expires !== null && remainingMsFromExpiry(expires) > 0;
+  }
+
   private _liveShutoffCountdownHm(
     view: ReturnType<typeof buildCardViewState>,
   ): string | null {
-    void this._countdownTick;
-    if (!view.shutoff.active || view.shutoff.expiresAtMs === null) return null;
-    return formatShutoffCountdownHoursMinutes(view.shutoff.expiresAtMs);
+    const expires = this._effectiveShutoffExpiresMs(view);
+    if (!this._shutoffVisuallyActive(view) || expires === null) return null;
+    return formatShutoffCountdownHoursMinutes(expires);
   }
 
   render() {
@@ -209,7 +235,7 @@ export class TwoStageThermostatCard extends LitElement {
     const timerButton = showTimerButton
       ? html`
           <timer-button
-            .active=${view.shutoff.active}
+            .active=${this._shutoffVisuallyActive(view)}
             .countdown=${shutoffCountdownHm}
             .disabled=${timerDisabled}
             .title=${
@@ -389,6 +415,7 @@ export class TwoStageThermostatCard extends LitElement {
               ? html`<div class="warning">${view.warnings.join(" ")}</div>`
               : nothing
           }
+          <div class="card-version" title="Card version">v${CARD_VERSION}</div>
         </div>
       </ha-card>
     `;
@@ -513,8 +540,12 @@ export class TwoStageThermostatCard extends LitElement {
       return;
     }
     const resolved = this._resolvedConfig();
+    const minutes = this._shutoffDraftMinutes;
     await this._withPending(async () => {
-      await confirmShutoffTimer(this.hass!, resolved, this._shutoffDraftMinutes);
+      await confirmShutoffTimer(this.hass!, resolved, minutes);
+      if (minutes >= 5) {
+        this._shutoffOptimisticExpiresMs = Date.now() + durationMsFromMinutes(minutes);
+      }
       this._resetShutoffUi();
     });
   }
@@ -528,6 +559,7 @@ export class TwoStageThermostatCard extends LitElement {
     const resolved = this._resolvedConfig();
     await this._withPending(async () => {
       await cancelShutoffTimer(this.hass!, resolved);
+      this._shutoffOptimisticExpiresMs = null;
       this._resetShutoffUi();
     });
   }

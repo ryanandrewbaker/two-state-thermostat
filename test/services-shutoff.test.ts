@@ -24,6 +24,7 @@ describe("shutoff timer services", () => {
       service: "turn_on",
       data: {
         entity_id: "script.kitchen_climate_shutoff_confirm",
+        duration_minutes: 30,
         variables: { duration_minutes: 30 },
       },
     });

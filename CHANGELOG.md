@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-03
+
+### Fixed
+
+- Shutoff countdown: derive expiry from active `timer.*_climate_shutoff` when epoch/datetime lag or stay at sentinel values.
+- Shutoff confirm service: pass `duration_minutes` as a script field and under `variables` for broader HA compatibility.
+- Show countdown immediately after confirm using optimistic expiry until homeassistant state catches up.
+
+### Added
+
+- Small `vX.Y.Z` badge on the card so you can confirm HACS loaded the expected release.
+
 ## [0.7.4] - 2026-12-03
 
 ### Added

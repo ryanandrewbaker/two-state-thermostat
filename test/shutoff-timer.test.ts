@@ -3,6 +3,7 @@ import {
   SHUTOFF_MAX_MINUTES,
   angleForShutoffMinutes,
   formatShutoffCountdown,
+  expiryFromShutoffTimerEntity,
   formatShutoffCountdownHoursMinutes,
   formatShutoffDuration,
   parseShutoffExpiryMs,
@@ -72,6 +73,41 @@ describe("getShutoffTimerState", () => {
     const shutoff = getShutoffTimerState(hass, config);
     expect(shutoff.active).toBe(false);
     expect(shutoff.remainingLabel).toBeNull();
+  });
+
+  it("falls back to active shutoff timer entity when expiry helpers are idle", () => {
+    const now = Date.now();
+    const finishesAt = new Date(now + 45 * 60 * 1000).toISOString();
+    const hass: HomeAssistant = {
+      states: {
+        "script.kitchen_climate_shutoff_confirm": {
+          entity_id: "script.kitchen_climate_shutoff_confirm",
+          state: "off",
+          attributes: {},
+        },
+        "input_datetime.kitchen_climate_shutoff_expires": {
+          entity_id: "input_datetime.kitchen_climate_shutoff_expires",
+          state: "1970-01-01 00:00:00",
+          attributes: {},
+        },
+        "timer.kitchen_climate_shutoff": {
+          entity_id: "timer.kitchen_climate_shutoff",
+          state: "active",
+          attributes: { finishes_at: finishesAt },
+        },
+      },
+      callService: async () => undefined,
+    };
+    const withTimer = {
+      ...config,
+      shutoff_timer_entity: "timer.kitchen_climate_shutoff",
+    };
+    const shutoff = getShutoffTimerState(hass, withTimer);
+    expect(shutoff.active).toBe(true);
+    expect(shutoff.expiresAtMs).toBe(Date.parse(finishesAt));
+    expect(
+      expiryFromShutoffTimerEntity(hass.states["timer.kitchen_climate_shutoff"]),
+    ).toBe(Date.parse(finishesAt));
   });
 
   it("prefers authoritative epoch entity over input_datetime state", () => {

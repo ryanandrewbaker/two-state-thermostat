@@ -913,7 +913,9 @@ script:
             data:
               option: none
       - choose:
-          - conditions: "{{ desired_mode in ['heat','cool'] }}"
+          - conditions: >-
+              {{ desired_mode in ['heat','cool']
+                 and not (virtual_fan_only and virtual_climate_on) }}
             sequence:
               - if:
                   - condition: template

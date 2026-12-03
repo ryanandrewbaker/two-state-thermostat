@@ -445,10 +445,14 @@ export class TwoStageThermostatCard extends LitElement {
     if (view.dry.active) return;
     const enabling = view.operatingState !== "fan";
     await this._withPending(async () => {
-      if (enabling && view.boost.active) {
-        await cancelBoost(this.hass!, resolved);
+      if (enabling) {
+        await setFanOnlyMode(this.hass!, resolved, true);
+        if (view.boost.active) {
+          await cancelBoost(this.hass!, resolved);
+        }
+      } else {
+        await setFanOnlyMode(this.hass!, resolved, false);
       }
-      await setFanOnlyMode(this.hass!, resolved, enabling);
       if (enabling && resolved.fan_override_entity) {
         const speed = view.fan.isAuto ? AUTO_FAN_OPTION_VALUE : view.fan.manualValue;
         if (speed) {

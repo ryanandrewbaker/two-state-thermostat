@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-03
+
+### Fixed
+
+- Fan mode: set virtual `fan_only` before cancelling boost so the actuator does not command cooling on the physical AC first.
+- Kitchen and Family Room actuator apply: skip heat/cool branches while the virtual climate is `fan_only` and on.
+
+### Added
+
+- Family Room shutoff merge guide and extracted package snippets for upgrading simplified installs.
+
 ## [0.7.2] - 2026-12-02
 
 ### Fixed

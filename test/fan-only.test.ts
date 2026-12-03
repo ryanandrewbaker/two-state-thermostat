@@ -232,6 +232,45 @@ describe("fan only mode", () => {
     card.remove();
   });
 
+  it("sets fan_only before cancelling boost so the actuator does not pulse cool", async () => {
+    const hass = makeHass("heat_cool", {
+      "input_boolean.family_room_climate_boost": {
+        entity_id: "input_boolean.family_room_climate_boost",
+        state: "on",
+        attributes: {},
+      },
+    });
+    const calls: Array<{
+      domain: string;
+      service: string;
+      data?: Record<string, unknown>;
+    }> = [];
+    hass.callService = async (domain, service, data) => {
+      calls.push({ domain, service, data });
+    };
+
+    const { card, fan } = await renderCard(hass);
+    fan?.shadowRoot?.querySelector("button")?.click();
+    await flush();
+
+    const fanOnlyIdx = calls.findIndex(
+      (c) =>
+        c.domain === "climate" &&
+        c.service === "set_hvac_mode" &&
+        c.data?.hvac_mode === "fan_only",
+    );
+    const cancelBoostIdx = calls.findIndex(
+      (c) =>
+        c.domain === "script" &&
+        c.service === "turn_on" &&
+        c.data?.entity_id === "script.family_room_climate_cancel_boost",
+    );
+    expect(fanOnlyIdx).toBeGreaterThanOrEqual(0);
+    expect(cancelBoostIdx).toBeGreaterThanOrEqual(0);
+    expect(fanOnlyIdx).toBeLessThan(cancelBoostIdx);
+    card.remove();
+  });
+
   it("re-applies manual fan override when starting fan only", async () => {
     const hass = makeHass("heat_cool", {
       "input_boolean.family_room_fan_automatic": {
@@ -297,7 +336,7 @@ describe("fan only mode", () => {
     card.remove();
   });
 
-  it("cancels boost before starting fan only", async () => {
+  it("sets fan only before cancelling boost", async () => {
     const hass = makeHass("heat_cool", {
       "input_boolean.family_room_climate_boost": {
         entity_id: "input_boolean.family_room_climate_boost",
@@ -319,11 +358,11 @@ describe("fan only mode", () => {
     await flush();
 
     expect(calls.map((call) => call.data?.entity_id)).toEqual([
-      "script.family_room_climate_cancel_boost",
       "climate.family_room_auto_climate",
+      "script.family_room_climate_cancel_boost",
       "input_select.family_room_fan_override",
     ]);
-    expect(calls[1]?.data?.hvac_mode).toBe("fan_only");
+    expect(calls[0]?.data?.hvac_mode).toBe("fan_only");
     expect(calls.some((call) => call.service === "set_fan_mode")).toBe(false);
     card.remove();
   });
